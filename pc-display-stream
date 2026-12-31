@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# pc-display-stream - PC ki screen site par (Display tab), aur mouse/keyboard wapas.
+# PC par koi inbound port nahi khulta.
+#   export PC_WEB_URL=https://zama-pc-web.onrender.com
+#   export PC_DEVICE_TOKEN=<site ke Setup panel se>
+#   ./pc-display-stream
+set -euo pipefail
+: "${PC_WEB_URL:?PC_WEB_URL set karo}"
+: "${PC_DEVICE_TOKEN:?PC_DEVICE_TOKEN set karo (site ke Setup panel se)}"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PC="${PC_BIN:-pc}"
+SHARE="${HOME}/.local/share/zama-pc"
+mkdir -p "$SHARE"
+install -m 0644 "$HERE/pc-display-agent.py" "$SHARE/pc-display-agent.py"
+exec "$PC" "export PC_WEB_URL='$PC_WEB_URL' PC_DEVICE_TOKEN='$PC_DEVICE_TOKEN' PC_DISPLAY='${PC_DISPLAY:-:1}' PC_GEOM='${PC_GEOM:-1280x720}' PC_FPS='${PC_FPS:-3}'
+python3 /mnt/host/.local/share/zama-pc/pc-display-agent.py"

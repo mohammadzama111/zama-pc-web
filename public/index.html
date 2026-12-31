@@ -150,7 +150,7 @@ a{color:var(--accent);text-decoration:none}
 
 /* ============ chat ============ */
 .chat-wrap{display:flex;flex-direction:column;height:calc(100dvh - var(--top) - var(--s-7));min-height:420px}
-.chat-log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:var(--s-3);padding:var(--s-2) 2px var(--s-4)}
+.chat-log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:var(--s-2) 2px var(--s-4)}
 .msg{display:flex;flex-direction:column;max-width:100%;animation:in var(--t-2)}
 @keyframes in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .msg.me{align-items:flex-end}
@@ -161,7 +161,7 @@ a{color:var(--accent);text-decoration:none}
 .msg.me .bubble{background:var(--me);border-color:transparent;color:#fff;border-bottom-right-radius:6px}
 .msg.pc .bubble{font-family:var(--mono);font-size:12.8px;line-height:1.5;border-bottom-left-radius:6px}
 .msg.sys .bubble{background:var(--warn-soft);border-color:var(--warn);color:var(--text)}
-.meta{font-size:11px;color:var(--muted);margin:5px 6px 0}
+.meta{font-size:11px;color:var(--muted);margin:3px 6px 6px}
 .chat-bar{display:flex;gap:var(--s-2);padding-top:var(--s-3);border-top:1px solid var(--line)}
 .chat-bar textarea{
   flex:1;min-width:0;height:46px;max-height:140px;resize:none;padding:12px 14px;
@@ -758,6 +758,8 @@ a{color:var(--accent);text-decoration:none}
     $('pcDot').className = 'dot on';
     $('pcText').textContent = 'PC online';
     state.view = 'chat'; setView('chat');
+    $('pcDot').className = 'dot on';
+    $('pcText').textContent = 'PC online';
     $('chatForm').onsubmit = function(e){ e.preventDefault(); toast('Demo mode - koi command nahi chalti'); };
     $('go').onclick = function(){ toast('Demo mode'); };
     $('logoutBtn').textContent = 'Demo';

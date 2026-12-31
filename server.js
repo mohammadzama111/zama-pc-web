@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const intents = require('./intents');
 const commands = require('./commands');
+const builder = require('./builder');
 
 const PORT = process.env.PORT || 8080;
 function readDbUrl() {
@@ -205,11 +206,17 @@ function serveStatic(req, res, urlPath) {
   });
 }
 
+let builderHandle = null;
+
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   const p = u.pathname;
   try {
     if (p === '/api/health') { return send(res, 200, { ok: true, up: Math.round(process.uptime()) }); }
+
+    // ---- Zama Builder (apni app banao) ----
+    if (!builderHandle) builderHandle = builder.make({ send, body, isUser });
+    if ((await builderHandle(req, res, p, u)) !== false) return;
 
     if (p === '/api/setup' && req.method === 'POST') {
       const cur = await getHash();
@@ -453,6 +460,6 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-ensureSchema().then(() => {
+ensureSchema().then(() => builder.init(pool)).then(() => {
   server.listen(PORT, () => console.log('zama-pc-web on ' + PORT + (pool ? ' (postgres)' : ' (memory - no DATABASE_URL)')));
 }).catch(e => { console.error('db setup fail:', e.message); process.exit(1); });

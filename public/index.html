@@ -385,7 +385,7 @@ a{color:var(--accent);text-decoration:none}
         <div class="disp-shell" id="dispShell">
           <img id="dispImg" alt="PC screen" class="hide" style="touch-action:none;-webkit-user-select:none;user-select:none">
           <div class="disp-overlay" id="dispOverlay">
-            PC se jud raha hoon…
+            PC so raha hai… 1-2 minute me jag jayega. Apne aap jud jayega.
           </div>
         </div>
         <div id="kbdBar" style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
@@ -649,7 +649,7 @@ a{color:var(--accent);text-decoration:none}
       .then(function(d){
         if (!d.authed) { showAuth(!!d.needsSetup); return; }
         $('pcDot').className = 'dot' + (d.online ? ' on' : ' warn');
-        $('pcText').textContent = d.online ? 'PC online' : 'PC offline';
+        $('pcText').textContent = d.online ? 'PC online' : (d.pc ? 'PC jaag raha hai…' : 'PC so raha hai — 1-2 min me jag jayega…');
         if (d.sys) sysPaint(d.sys);
         (d.jobs || []).forEach(function(j){ renderJob(j); if (j.created > state.since) state.since = j.created; });
         var log = $('chatLog');
@@ -703,7 +703,7 @@ a{color:var(--accent);text-decoration:none}
           if (dt >= 2) { $('dispFps').textContent = 'fps: ' + (state.fps.n / dt).toFixed(1); state.fps = {n:0,t:Date.now()}; }
         } else {
           $('dispDot').className = 'dot warn';
-          $('dispState').textContent = 'PC se jud raha hoon…';
+          $('dispState').textContent = 'PC so raha hai — 1-2 min me jag jayega…';
         }
       })
       .catch(function(){ $('dispState').textContent = 'connection toot gaya'; })
@@ -990,7 +990,7 @@ a{color:var(--accent);text-decoration:none}
     /* pill me asli PC status - demo sirf chat sample dikhata hai, status jhooth nahi */
     fetch('/api/state', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
       $('pcDot').className = 'dot' + (d.online ? ' on' : ' warn');
-      $('pcText').textContent = d.online ? 'PC online' : 'PC offline';
+      $('pcText').textContent = d.online ? 'PC online' : (d.pc ? 'PC jaag raha hai…' : 'PC so raha hai — 1-2 min me jag jayega…');
     }).catch(function(){ $('pcDot').className = 'dot warn'; $('pcText').textContent = 'server se nahi juda'; });
     $('chatForm').onsubmit = function(e){ e.preventDefault(); toast('Demo mode - koi command nahi chalti'); };
     $('go').onclick = function(){ toast('Demo mode'); };

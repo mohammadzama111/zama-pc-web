@@ -45,6 +45,7 @@ let frameWaiters = [];
 let inputQueue = [];
 let inputWaiters = [];
 const DISP_ALIVE_MS = 12000;
+let sysInfo = null;   // PC ke asli numbers (pc-cloud.py bhejta hai)
 
 function pushFrame(f) {
   disp.jpeg = f.jpeg; disp.w = f.w; disp.h = f.h; disp.seq = f.seq; disp.at = now(); disp.on = true;
@@ -258,6 +259,19 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true }, { 'set-cookie': 'zama=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure' });
     }
 
+    // ---- sys stats (PC device bhejta hai, site dikhati hai) ----
+    if (p === '/api/sys' && req.method === 'POST') {
+      if (!isDevice(req)) return send(res, 401, { error: 'device token galat' });
+      lastSeen = now();
+      const b = await body(req, 64 * 1024);
+      sysInfo = { at: now(), kernel: String(b.kernel || ''), cores: Number(b.cores || 0),
+        load: Number(b.load || 0), cpu: Number(b.cpu || 0),
+        ramTotal: Number(b.ramTotal || 0), ramUsed: Number(b.ramUsed || 0),
+        diskTotal: Number(b.diskTotal || 0), diskUsed: Number(b.diskUsed || 0),
+        uptime: Number(b.uptime || 0), sw: (b.sw && typeof b.sw === 'object') ? b.sw : null };
+      return send(res, 200, { ok: true });
+    }
+
     if (p === '/api/state' && req.method === 'GET') {
       const authed = isUser(req);
       const needsSetup = !(await getHash());
@@ -266,6 +280,7 @@ const server = http.createServer(async (req, res) => {
         needsSetup,
         online: lastSeen && (now() - lastSeen) < POLLER_ALIVE_MS ? true : false,
         lastSeen,
+        sys: authed ? (sysInfo && (now() - sysInfo.at) < 30000 ? sysInfo : null) : null,
         jobs: authed ? sinceJobs(Number(u.searchParams.get('since') || 0)) : []
       });
     }

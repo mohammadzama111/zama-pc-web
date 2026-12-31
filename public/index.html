@@ -507,7 +507,16 @@ a{color:var(--accent);text-decoration:none}
     if (j.status === 'queued') { b.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>'; m.textContent = 'queue me…'; }
     else if (j.status === 'running') { b.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>'; m.textContent = 'chal raha hai…'; }
     else {
-      b.textContent = j.output || '(koi output nahi)';
+      if (j.summary) {
+        b.innerHTML = '';
+        var sm = document.createElement('div'); sm.textContent = j.summary; b.appendChild(sm);
+        if (j.output) {
+          var det = document.createElement('details');
+          var sum = document.createElement('summary'); sum.textContent = 'detail';
+          var pre = document.createElement('pre'); pre.textContent = j.output;
+          det.appendChild(sum); det.appendChild(pre); b.appendChild(det);
+        }
+      } else b.textContent = j.output || '(koi output nahi)';
       var bits = [];
       if (j.code !== null && j.code !== undefined) bits.push('exit ' + j.code);
       if (j.ms) bits.push((Math.round(j.ms / 100) / 10) + 's');

@@ -38,6 +38,24 @@ let waiters = [];            // long-poll resolvers
 let lastSeen = 0;
 const loginTries = new Map();
 
+// --- display (screen stream) ---
+const disp = { on: false, w: 0, h: 0, seq: 0, jpeg: '', at: 0 };
+let frameWaiters = [];
+let inputQueue = [];
+let inputWaiters = [];
+const DISP_ALIVE_MS = 12000;
+
+function pushFrame(f) {
+  disp.jpeg = f.jpeg; disp.w = f.w; disp.h = f.h; disp.seq = f.seq; disp.at = now(); disp.on = true;
+  const list = frameWaiters; frameWaiters = [];
+  for (const w of list) { try { w(); } catch (e) {} }
+}
+function takeInput() {
+  if (!inputQueue.length) return null;
+  const out = inputQueue; inputQueue = [];
+  return out;
+}
+
 function now() { return Date.now(); }
 function id8() { return crypto.randomBytes(9).toString('hex'); }
 function hashPass(pass) {
@@ -243,6 +261,73 @@ const server = http.createServer(async (req, res) => {
         lastSeen,
         jobs: authed ? sinceJobs(Number(u.searchParams.get('since') || 0)) : []
       });
+    }
+
+    // ---- display: PC side ----
+    if (p === '/api/display/frame' && req.method === 'POST') {
+      if (!isDevice(req)) return send(res, 401, { error: 'device token galat' });
+      lastSeen = now();
+      const b = await body(req, 2 * 1024 * 1024);
+      if (!b.jpeg) return send(res, 400, { error: 'jpeg chahiye' });
+      pushFrame({ jpeg: String(b.jpeg), w: Number(b.w || 0), h: Number(b.h || 0), seq: Number(b.seq || disp.seq + 1) });
+      return send(res, 200, { ok: true, seq: disp.seq });
+    }
+    if (p === '/api/display/input' && req.method === 'GET') {
+      if (!isDevice(req)) return send(res, 401, { error: 'device token galat' });
+      lastSeen = now();
+      const q = takeInput();
+      if (q) return send(res, 200, { events: q });
+      const wait = Math.min(Number(u.searchParams.get('wait') || 15), 25) * 1000;
+      let done = false;
+      const finish = (ev) => { if (done) return; done = true; clearTimeout(timer); inputWaiters = inputWaiters.filter(x => x !== finish); send(res, 200, { events: ev }); };
+      const timer = setTimeout(() => finish([]), wait);
+      inputWaiters.push(finish);
+      req.on('close', () => { if (!done) { done = true; clearTimeout(timer); inputWaiters = inputWaiters.filter(x => x !== finish); } });
+      return;
+    }
+    if (p === '/api/display/off' && req.method === 'POST') {
+      if (!isDevice(req)) return send(res, 401, { error: 'device token galat' });
+      disp.on = false; disp.jpeg = '';
+      return send(res, 200, { ok: true });
+    }
+
+    // ---- display: browser side ----
+    if (p === '/api/display' && req.method === 'GET') {
+      if (!isUser(req)) return send(res, 401, { error: 'login karo' });
+      return send(res, 200, {
+        on: !!(disp.on && (now() - disp.at) < DISP_ALIVE_MS),
+        w: disp.w, h: disp.h, seq: disp.seq, at: disp.at
+      });
+    }
+    if (p === '/api/display/frame' && req.method === 'GET') {
+      if (!isUser(req)) return send(res, 401, { error: 'login karo' });
+      const since = Number(u.searchParams.get('since') || 0);
+      const alive = () => disp.on && (now() - disp.at) < DISP_ALIVE_MS;
+      if (disp.seq > since && alive()) return send(res, 200, { seq: disp.seq, w: disp.w, h: disp.h, jpeg: disp.jpeg });
+      if (!alive()) return send(res, 204, {});
+      const wait = Math.min(Number(u.searchParams.get('wait') || 10), 20) * 1000;
+      let done = false;
+      const finish = () => {
+        if (done) return; done = true; clearTimeout(timer);
+        frameWaiters = frameWaiters.filter(x => x !== finish);
+        if (disp.seq > since && alive()) send(res, 200, { seq: disp.seq, w: disp.w, h: disp.h, jpeg: disp.jpeg });
+        else send(res, 204, {});
+      };
+      const timer = setTimeout(finish, wait);
+      frameWaiters.push(finish);
+      req.on('close', () => { if (!done) { done = true; clearTimeout(timer); frameWaiters = frameWaiters.filter(x => x !== finish); } });
+      return;
+    }
+    if (p === '/api/display/input' && req.method === 'POST') {
+      if (!isUser(req)) return send(res, 401, { error: 'login karo' });
+      const b = await body(req);
+      const ev = { t: String(b.t || ''), x: Number(b.x || 0), y: Number(b.y || 0), b: Number(b.b || 1), k: String(b.k || ''), s: String(b.s || '') };
+      if (!['move', 'click', 'key', 'text'].includes(ev.t)) return send(res, 400, { error: 'event galat' });
+      inputQueue.push(ev);
+      if (inputQueue.length > 200) inputQueue = inputQueue.slice(-200);
+      const w = inputWaiters; inputWaiters = [];
+      for (const f of w) { try { f(takeInput()); } catch (e) {} }
+      return send(res, 200, { ok: true });
     }
 
     if (p === '/api/commands' && req.method === 'GET') {

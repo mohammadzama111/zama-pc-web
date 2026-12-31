@@ -756,6 +756,7 @@ a{color:var(--accent);text-decoration:none}
       log.appendChild(el);
     });
     $('chatEmpty').classList.add('hide');
+    log.scrollTop = log.scrollHeight;
     $('pcDot').className = 'dot on';
     $('pcText').textContent = 'PC online';
     state.view = 'chat'; setView('chat');

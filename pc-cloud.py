@@ -146,6 +146,37 @@ def sync():
 
 
 
+
+KNOWN_CMDS = set("""ls ll la df du ps top htop free uptime whoami id pwd uname cat head tail less cd
+echo grep rg find locate mkdir rmdir rm cp mv touch chmod chown ln tar gzip unzip zip systemctl service
+journalctl dmesg apt apt-get dpkg snap pip pip3 npm npx node python python3 git curl wget ping ip ss
+netstat nmap docker podman kill pkill killall psql sqlite3 ffmpeg tmux screen crontab reboot shutdown
+lsblk mount lsof stat wc sort uniq awk sed xrandr xdotool openbox tint2 xterm code libreoffice make
+clear history which env export sudo bash sh""".split())
+
+
+FLAG_CMDS = set("""apt apt-get pip pip3 npm npx git docker systemctl snap dpkg tar ffmpeg sed awk
+find grep mount ln chmod useradd curl wget python3 node ffprobe""".split())
+
+
+def looks_natural(cmd):
+    """Insaan ka sawaal shell me na jaye.
+    Rule: / se shuru ho to chalega. 2+ word ho aur pehla word jaana-pehchaana na ho to block.
+    4+ word ho, koi shell chinh (| ; & $ ( ) > <) na ho, doosra word flag (-x) na ho, aur
+    pehla word package/tool wala na ho -> block (jaise "make a ludo type android game")."""
+    c = (cmd or "").strip()
+    if not c:
+        return True
+    if c.startswith("/"):
+        return False
+    parts = c.split()
+    if len(parts) >= 2 and parts[0] not in KNOWN_CMDS and not any(ch in c for ch in "|;&$()><"):
+        return True
+    if (len(parts) >= 4 and not any(ch in c for ch in "|;&$()><")
+            and parts[0] not in FLAG_CMDS and not parts[1].startswith("-")):
+        return True
+    return False
+
 def sysinfo():
     """PC ke asli numbers - kuch bhi bana hua nahi."""
     import os
@@ -247,6 +278,16 @@ def main():
         cmd = job.get("cmd", "")
         jid = job.get("id", "")
         print(">>", cmd)
+        if looks_natural(cmd):
+            # insaan ka sawaal shell me nahi chalega - seedha jawab
+            msg = ("Ye command nahi lagti - koi kaam nahi chalaya.\n"
+                   "Sawaal poochhna ho to seedha likho; command chahiye to '/' se shuru karo, jaise /df -h")
+            print("rok diya (natural language):", cmd)
+            try:
+                req("/api/result", {"id": jid, "output": msg, "code": 0, "ms": 0})
+            except Exception as e:
+                print("result bhejne me dikkat:", e, file=sys.stderr)
+            continue
         hit = blocked(cmd)
         if hit:
             out, code, ms = "Ye command band hai (safety blocklist).", 126, 0

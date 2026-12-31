@@ -1,424 +1,731 @@
 <!doctype html>
-<html lang="hi">
+<html lang="hi" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0f14">
+<meta name="theme-color" content="#0b1220">
 <title>Zama PC</title>
 <style>
-  :root{
-    --bg:#0b0f14; --card:#121821; --line:#1e2733; --txt:#e8eef6; --dim:#8b9bb0;
-    --me:#1d6b4f; --pc:#182231; --accent:#3ddc97; --warn:#ffb454;
+/* ============ tokens ============ */
+:root{
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, "DejaVu Sans Mono", monospace;
+
+  --r-sm:8px; --r-md:12px; --r-lg:16px; --r-xl:22px; --r-full:999px;
+  --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:24px; --s-6:32px; --s-7:48px;
+
+  --t-1:150ms cubic-bezier(.2,.6,.3,1);
+  --t-2:240ms cubic-bezier(.2,.6,.3,1);
+
+  --side:248px; --top:56px;
+}
+[data-theme="dark"]{
+  --bg:#080d16; --bg-2:#0b1220; --surface:#101a2b; --surface-2:#152136; --surface-3:#1b2942;
+  --line:#1e2b42; --line-2:#26374f;
+  --text:#e8eef7; --text-2:#a7b6cc; --muted:#6f819b;
+  --accent:#3b82f6; --accent-2:#2563eb; --accent-soft:rgba(59,130,246,.14);
+  --ok:#22c55e; --ok-soft:rgba(34,197,94,.14);
+  --warn:#f59e0b; --warn-soft:rgba(245,158,11,.14);
+  --danger:#ef4444; --danger-soft:rgba(239,68,68,.14);
+  --me:#1d4ed8; --shadow:0 18px 40px -22px rgba(0,0,0,.9);
+}
+[data-theme="light"]{
+  --bg:#f4f7fb; --bg-2:#eef3f9; --surface:#ffffff; --surface-2:#f7fafd; --surface-3:#eef3fa;
+  --line:#dfe7f1; --line-2:#cdd9e8;
+  --text:#0d1726; --text-2:#41536b; --muted:#7286a0;
+  --accent:#2563eb; --accent-2:#1d4ed8; --accent-soft:rgba(37,99,235,.10);
+  --ok:#15803d; --ok-soft:rgba(21,128,61,.12);
+  --warn:#b45309; --warn-soft:rgba(180,83,9,.12);
+  --danger:#b91c1c; --danger-soft:rgba(185,28,28,.10);
+  --me:#2563eb; --shadow:0 18px 40px -26px rgba(15,32,60,.35);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font-family:var(--font); font-size:14px; line-height:1.55;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+button,input,textarea,select{font:inherit;color:inherit}
+a{color:var(--accent);text-decoration:none}
+.hide{display:none !important}
+
+/* ============ shell ============ */
+.app{display:grid; grid-template-columns:var(--side) 1fr; min-height:100dvh}
+.sidebar{
+  border-right:1px solid var(--line); background:var(--bg-2);
+  display:flex; flex-direction:column; gap:var(--s-2); padding:var(--s-4) var(--s-3);
+  position:sticky; top:0; height:100dvh;
+}
+.brand{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-2) var(--s-2) var(--s-4)}
+.logo{
+  width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+  background:linear-gradient(145deg,var(--accent),#7c3aed); color:#fff; font-weight:700; font-size:15px;
+  box-shadow:0 6px 18px -8px var(--accent);
+}
+.brand b{font-size:15px;letter-spacing:.2px}
+.brand span{display:block;font-size:11px;color:var(--muted)}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{
+  display:flex;align-items:center;gap:var(--s-3);width:100%;text-align:left;
+  padding:10px 12px;border-radius:var(--r-md);border:0;background:transparent;color:var(--text-2);
+  cursor:pointer;transition:background var(--t-1),color var(--t-1);
+}
+.nav button:hover{background:var(--surface-2);color:var(--text)}
+.nav button[aria-current="page"]{background:var(--accent-soft);color:var(--text);font-weight:600}
+.nav svg{width:18px;height:18px;flex:0 0 auto}
+.side-foot{margin-top:auto;display:flex;flex-direction:column;gap:var(--s-2);font-size:12px;color:var(--muted)}
+.main{display:flex;flex-direction:column;min-width:0}
+.topbar{
+  height:var(--top);display:flex;align-items:center;gap:var(--s-3);
+  padding:0 var(--s-5);border-bottom:1px solid var(--line);background:var(--bg-2);
+  position:sticky;top:0;z-index:20;
+}
+.topbar h1{font-size:15px;margin:0;font-weight:650}
+.spacer{flex:1}
+.content{padding:var(--s-5);flex:1;min-width:0}
+.view{max-width:1180px;margin:0 auto}
+.bottomnav{display:none}
+
+/* ============ atoms ============ */
+.btn{
+  display:inline-flex;align-items:center;gap:8px;justify-content:center;
+  padding:9px 14px;border-radius:var(--r-md);border:1px solid var(--line-2);
+  background:var(--surface-2);color:var(--text);cursor:pointer;font-weight:550;
+  transition:background var(--t-1),border-color var(--t-1),transform var(--t-1);
+}
+.btn:hover{background:var(--surface-3)}
+.btn:active{transform:translateY(1px)}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent-2);color:#fff}
+.btn.primary:hover{background:var(--accent-2)}
+.btn.danger{background:var(--danger-soft);border-color:var(--danger);color:var(--danger)}
+.btn.ghost{background:transparent}
+.btn.sm{padding:6px 10px;font-size:12.5px;border-radius:10px}
+.icon-btn{width:34px;height:34px;padding:0;border-radius:10px}
+.pill{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:var(--r-full);
+  border:1px solid var(--line-2);background:var(--surface-2);font-size:12px;color:var(--text-2);
+}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.dot.on{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+.dot.warn{background:var(--warn);box-shadow:0 0 0 3px var(--warn-soft)}
+.card{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);
+  padding:var(--s-4);box-shadow:var(--shadow);
+}
+.card h2,.card h3{margin:0 0 var(--s-2)}
+.grid{display:grid;gap:var(--s-4)}
+.grid.two{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.grid.three{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:var(--s-3)}
+.field label{font-size:12px;color:var(--muted)}
+.input{
+  width:100%;padding:11px 13px;border-radius:var(--r-md);border:1px solid var(--line-2);
+  background:var(--bg);color:var(--text);outline:none;transition:border-color var(--t-1),box-shadow var(--t-1);
+}
+.input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.input.mono{font-family:var(--mono);font-size:13px}
+.badge{font-size:11px;padding:3px 8px;border-radius:var(--r-full);background:var(--surface-3);color:var(--text-2)}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.badge.danger{background:var(--danger-soft);color:var(--danger)}
+.hr{height:1px;background:var(--line);border:0;margin:var(--s-4) 0}
+.muted{color:var(--muted)}
+.small{font-size:12.5px}
+.empty{
+  border:1px dashed var(--line-2);border-radius:var(--r-lg);padding:var(--s-6);
+  text-align:center;color:var(--muted);
+}
+.skeleton{
+  background:linear-gradient(90deg,var(--surface-2),var(--surface-3),var(--surface-2));
+  background-size:200% 100%;animation:sk 1.2s linear infinite;border-radius:var(--r-md);height:14px;
+}
+@keyframes sk{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.table{width:100%;border-collapse:collapse;font-size:13px}
+.table th{text-align:left;font-weight:600;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;padding:8px 10px;border-bottom:1px solid var(--line)}
+.table td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.table tr:last-child td{border-bottom:0}
+.table code{font-family:var(--mono);font-size:12.5px}
+
+/* ============ chat ============ */
+.chat-wrap{display:flex;flex-direction:column;height:calc(100dvh - var(--top) - var(--s-7));min-height:420px}
+.chat-log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:var(--s-3);padding:var(--s-2) 2px var(--s-4)}
+.msg{display:flex;flex-direction:column;max-width:100%;animation:in var(--t-2)}
+@keyframes in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.msg.me{align-items:flex-end}
+.bubble{
+  padding:11px 14px;border-radius:var(--r-lg);max-width:min(720px,88%);
+  background:var(--surface);border:1px solid var(--line);white-space:pre-wrap;word-break:break-word;
+}
+.msg.me .bubble{background:var(--me);border-color:transparent;color:#fff;border-bottom-right-radius:6px}
+.msg.pc .bubble{font-family:var(--mono);font-size:12.8px;line-height:1.5;border-bottom-left-radius:6px}
+.msg.sys .bubble{background:var(--warn-soft);border-color:var(--warn);color:var(--text)}
+.meta{font-size:11px;color:var(--muted);margin:5px 6px 0}
+.chat-bar{display:flex;gap:var(--s-2);padding-top:var(--s-3);border-top:1px solid var(--line)}
+.chat-bar textarea{
+  flex:1;min-width:0;height:46px;max-height:140px;resize:none;padding:12px 14px;
+  border-radius:var(--r-md);border:1px solid var(--line-2);background:var(--surface);color:var(--text);
+  font-family:var(--mono);font-size:13.5px;outline:none;
+}
+.chat-bar textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.typing{display:inline-flex;gap:4px;align-items:center}
+.typing i{width:5px;height:5px;border-radius:50%;background:var(--muted);animation:bl 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes bl{0%,100%{opacity:.25}50%{opacity:1}}
+
+/* ============ display ============ */
+.disp-shell{border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;background:#000;position:relative}
+.disp-shell img{display:block;width:100%;height:auto;max-height:calc(100dvh - 220px);object-fit:contain;background:#000}
+.disp-overlay{position:absolute;inset:0;display:grid;place-items:center;color:#9fb0c7;font-size:13px;text-align:center;padding:var(--s-5);line-height:1.8}
+.disp-bar{display:flex;align-items:center;gap:var(--s-2);flex-wrap:wrap;margin-bottom:var(--s-3)}
+
+/* ============ commands ============ */
+.cat{font-size:11px;letter-spacing:.1em;color:var(--muted);margin:var(--s-5) 0 var(--s-2);text-transform:uppercase}
+.cmd{
+  display:flex;align-items:center;gap:var(--s-3);width:100%;text-align:left;
+  padding:12px 14px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--surface);
+  cursor:pointer;transition:border-color var(--t-1),background var(--t-1);margin-bottom:8px;
+}
+.cmd:hover{border-color:var(--accent);background:var(--surface-2)}
+.cmd .t{flex:1;min-width:0}
+.cmd .t b{display:block;font-weight:550;font-size:13.5px}
+.cmd .t span{font-size:11.5px;color:var(--muted)}
+.cmd .needs{color:var(--warn)}
+
+/* ============ modal / toast ============ */
+.modal{position:fixed;inset:0;background:rgba(4,8,15,.62);backdrop-filter:blur(3px);display:grid;place-items:center;padding:var(--s-4);z-index:60}
+.modal .card{width:100%;max-width:480px;max-height:86dvh;overflow:auto}
+.toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:80}
+.toast{
+  padding:11px 14px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--line-2);
+  box-shadow:var(--shadow);font-size:13px;max-width:340px;animation:in var(--t-2);
+}
+.toast.ok{border-color:var(--ok)} .toast.err{border-color:var(--danger)}
+
+/* ============ auth ============ */
+.auth{min-height:100dvh;display:grid;place-items:center;padding:var(--s-5);background:
+  radial-gradient(900px 500px at 80% -10%, var(--accent-soft), transparent),
+  radial-gradient(700px 400px at 10% 110%, rgba(124,58,237,.14), transparent), var(--bg)}
+.auth .card{width:100%;max-width:400px;padding:var(--s-6)}
+.auth h1{margin:0 0 6px;font-size:22px}
+.auth p{margin:0 0 var(--s-5);color:var(--muted);font-size:13px}
+
+/* ============ responsive ============ */
+@media (max-width: 900px){
+  .app{grid-template-columns:1fr}
+  .sidebar{display:none}
+  .topbar{padding:0 var(--s-4)}
+  .content{padding:var(--s-4) var(--s-4) calc(76px + env(safe-area-inset-bottom))}
+  .bottomnav{
+    display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;
+    background:var(--bg-2);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));
   }
-  *{box-sizing:border-box}
-  html,body{height:100%}
-  body{
-    margin:0; background:var(--bg); color:var(--txt);
-    font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
-    display:flex; flex-direction:column; height:100dvh;
+  .bottomnav button{
+    flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 0;
+    border:0;background:transparent;color:var(--muted);font-size:10.5px;cursor:pointer;border-radius:10px;
   }
-  header{
-    display:flex; align-items:center; gap:10px; padding:12px 14px;
-    border-bottom:1px solid var(--line); background:#0e141c; position:sticky; top:0; z-index:5;
-  }
-  header h1{font-size:17px; margin:0; font-weight:650; letter-spacing:.2px}
-  .dot{width:9px;height:9px;border-radius:50%;background:#55606f; flex:0 0 auto}
-  .dot.on{background:var(--accent); box-shadow:0 0 0 3px rgba(61,220,151,.15)}
-  .grow{flex:1}
-  .chip{font-size:12px; color:var(--dim); border:1px solid var(--line); padding:4px 9px; border-radius:999px; background:#0b1119}
-  button{font:inherit; color:var(--txt); background:#182231; border:1px solid var(--line); border-radius:10px; padding:9px 13px; cursor:pointer}
-  button:active{transform:translateY(1px)}
-  #log{flex:1; overflow-y:auto; padding:16px 14px 8px; display:flex; flex-direction:column; gap:12px; -webkit-overflow-scrolling:touch}
-  .row{display:flex; flex-direction:column; max-width:100%}
-  .row.me{align-items:flex-end}
-  .bubble{padding:10px 13px; border-radius:14px; max-width:88%; white-space:pre-wrap; word-break:break-word; font-variant-ligatures:none}
-  .me .bubble{background:var(--me); border-bottom-right-radius:5px}
-  .pc .bubble{background:var(--pc); border:1px solid var(--line); border-bottom-left-radius:5px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13.5px; line-height:1.45}
-  .meta{font-size:11px; color:var(--dim); margin:4px 6px 0}
-  .cmd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:14px}
-  .bad{color:#ff8f8f}
-  .ok{color:var(--accent)}
-  form{display:flex; gap:9px; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:#0e141c}
-  #txt{flex:1; min-width:0; resize:none; height:44px; max-height:130px; padding:11px 13px; border-radius:12px; border:1px solid var(--line); background:#0b1119; color:var(--txt); font:inherit; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:14px}
-  #txt:focus{outline:none; border-color:#2c6f56}
-  #send{padding:0 18px; font-weight:600; background:var(--me); border-color:#276b50}
-  .center{display:flex; align-items:center; justify-content:center; height:100%; padding:24px}
-  .card{width:100%; max-width:420px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px}
-  .card h2{margin:0 0 6px; font-size:20px}
-  .card p{margin:0 0 16px; color:var(--dim); font-size:14px}
-  .card input{width:100%; padding:12px 13px; border-radius:11px; border:1px solid var(--line); background:#0b1119; color:var(--txt); font:inherit; margin-bottom:12px}
-  .card button{width:100%; background:var(--me); border-color:#276b50; font-weight:600; padding:12px}
-  .err{color:#ff8f8f; font-size:13px; min-height:18px; margin-top:10px}
-  .hide{display:none !important}
-  .setup{position:fixed; inset:0; background:rgba(4,7,10,.75); display:flex; align-items:center; justify-content:center; padding:18px; z-index:20}
-  .setup .card{max-width:520px}
-  code.blk{display:block; background:#0b1119; border:1px solid var(--line); border-radius:10px; padding:11px; font-size:12.5px; white-space:pre-wrap; word-break:break-all; margin:10px 0; color:#cfe3ff}
-  .empty{color:var(--dim); text-align:center; font-size:14px; margin-top:26px; line-height:1.7}
+  .bottomnav button[aria-current="page"]{color:var(--accent)}
+  .bottomnav svg{width:20px;height:20px}
+  .chat-wrap{height:calc(100dvh - var(--top) - 96px)}
+  .bubble{max-width:94%}
+}
+@media (min-width: 901px){ .only-mobile{display:none !important} }
 </style>
 </head>
 <body>
-<header>
-  <span class="dot" id="dot"></span>
-  <h1>Zama PC</h1>
-  <span class="grow"></span>
-  <span class="chip" id="status">PC offline</span>
-  <button id="setupBtn" class="hide" title="Setup">Setup</button>
-  <button id="dispBtn" class="hide" title="Display">Display</button>
-  <button id="cmdBtn" class="hide" title="Commands">Commands</button>
-  <button id="chgBtn" class="hide" title="Password badlo">Password</button>
-  <button id="out" class="hide" title="Logout">Logout</button>
-</header>
 
-<div id="log"><div class="empty" id="empty">Kuch nahi hai abhi.<br>Neeche command likho - tumhare PC par chalegi.</div></div>
-
-<form id="f" class="hide">
-  <textarea id="txt" placeholder="jaise: python3 -V" rows="1" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
-  <button id="send" type="submit">Bhejo</button>
-</form>
-
-<div class="center hide" id="firstrun">
-  <div class="card">
-    <h2>Apna password banao</h2>
-    <p>Pehli baar. Jo password tumhe yaad rahe - sirf tum jaante ho. Hum sirf uska hash rakhte hain.</p>
-    <input id="newpass" type="password" placeholder="naya password (6+ character)" autocomplete="new-password">
-    <input id="newpass2" type="password" placeholder="wahi password dobara" autocomplete="new-password">
-    <button id="setpass">Set karo</button>
-    <div class="err" id="frErr"></div>
-  </div>
-</div>
-
-<div class="center" id="login">
-  <div class="card">
-    <h2>Zama PC</h2>
-    <p>Apne PC ko yahan se chalao. Passphrase daalo.</p>
-    <input id="pass" type="password" placeholder="passphrase" autocomplete="current-password">
-    <button id="go">Kholo</button>
-    <div class="err" id="loginErr"></div>
-  </div>
-</div>
-
-<div id="dispWrap" class="hide" style="position:fixed;inset:0;background:#05080c;z-index:30;display:flex;flex-direction:column">
-  <div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid #1e2733;background:#0e141c">
-    <b style="font-size:15px">Zama PC Display</b>
-    <span id="dispStat" style="font-size:12px;color:#8b9bb0">jud raha hai...</span>
-    <span style="flex:1"></span>
-    <button id="ctlBtn" style="padding:6px 12px">Control off</button>
-    <button id="dispClose" style="padding:6px 12px">Band</button>
-  </div>
-  <div style="flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000">
-    <img id="dispImg" alt="" style="max-width:100%;max-height:100%;object-fit:contain;display:block;touch-action:none" draggable="false">
-    <div id="dispMsg" style="position:absolute;color:#8b9bb0;font-size:14px;text-align:center;padding:20px;line-height:1.7">
-      Display band hai.<br>PC par: <code>pc-display stream</code>
+<!-- ============ AUTH ============ -->
+<div id="auth" class="auth">
+  <div class="card" id="authCard">
+    <div class="brand" style="padding:0 0 var(--s-4)">
+      <div class="logo">Z</div>
+      <div><b>Zama PC</b><span id="authSub">apne PC ka control</span></div>
+    </div>
+    <div id="loginForm">
+      <h1>Wapas swagat</h1>
+      <p>Password daalo. Sirf tumhara.</p>
+      <div class="field"><label>Password</label><input id="pass" class="input" type="password" autocomplete="current-password" placeholder="••••••••"></div>
+      <button id="go" class="btn primary" style="width:100%">Kholo</button>
+      <div class="small" id="loginErr" style="color:var(--danger);min-height:18px;margin-top:10px"></div>
+    </div>
+    <div id="setupForm" class="hide">
+      <h1>Pehli baar</h1>
+      <p>Apna password banao - sirf tum jaante ho. Hum sirf uska hash rakhte hain.</p>
+      <div class="field"><label>Naya password</label><input id="newpass" class="input" type="password" autocomplete="new-password" placeholder="6+ character"></div>
+      <div class="field"><label>Dobara</label><input id="newpass2" class="input" type="password" autocomplete="new-password" placeholder="wahi password"></div>
+      <button id="setpass" class="btn primary" style="width:100%">Set karo</button>
+      <div class="small" id="frErr" style="color:var(--danger);min-height:18px;margin-top:10px"></div>
     </div>
   </div>
-  <div style="padding:6px 12px;font-size:11px;color:#8b9bb0;border-top:1px solid #1e2733;background:#0e141c">
-    Dheema chalega (bina GPU, ~2-4 fps). Read-only default - Control on karne par mouse/keyboard chalega.
-  </div>
 </div>
 
-<div class="setup hide" id="cmdBox">
-  <div class="card" style="max-width:640px;max-height:86vh;overflow:auto">
-    <h2>Commands</h2>
-    <p>Tap karo - chalega. Jo credential maangta hai, wahan saaf likha hai.</p>
-    <div id="cmdList"></div>
-    <button id="closeCmd" style="margin-top:12px">Band karo</button>
+<!-- ============ APP ============ -->
+<div class="app hide" id="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">Z</div>
+      <div><b>Zama PC</b><span>console</span></div>
+    </div>
+    <nav class="nav" id="nav">
+      <button data-view="chat" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a8 8 0 1 1-3.2-6.4"/><path d="M21 4v5h-5"/><path d="M8 12h8M8 16h5"/></svg>Chat</button>
+      <button data-view="display"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Display</button>
+      <button data-view="commands"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>Commands</button>
+      <button data-view="files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Files</button>
+      <button data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11a2 2 0 1 1 0 4z"/></svg>Settings</button>
+    </nav>
+    <div class="side-foot">
+      <span id="sideVersion">Zama PC · v2</span>
+      <span>PC par: <code>pc-cloud.py</code></span>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <h1 id="viewTitle">Chat</h1>
+      <span class="pill" id="pcPill"><span class="dot" id="pcDot"></span><span id="pcText">PC offline</span></span>
+      <span class="spacer"></span>
+      <button class="btn icon-btn ghost" id="themeBtn" title="Theme">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+      <button class="btn sm" id="logoutBtn">Logout</button>
+    </header>
+
+    <main class="content">
+      <!-- CHAT -->
+      <section class="view" id="view-chat">
+        <div class="chat-wrap">
+          <div class="chat-log" id="chatLog">
+            <div class="empty" id="chatEmpty">
+              <b>Kuch nahi hai abhi</b><br>
+              Neeche likho - Roman Hindi me bhi chalega ("game ka status batao"), ya seedha shell command.
+            </div>
+          </div>
+          <form class="chat-bar" id="chatForm">
+            <textarea id="chatInput" rows="1" placeholder="jaise: game ka status batao   ·   /df -h" autocomplete="off" spellcheck="false"></textarea>
+            <button class="btn primary" id="sendBtn" type="submit">Bhejo</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- DISPLAY -->
+      <section class="view hide" id="view-display">
+        <div class="disp-bar">
+          <span class="pill"><span class="dot" id="dispDot"></span><span id="dispState">jud raha hai…</span></span>
+          <span class="pill" id="dispFps">fps: —</span>
+          <span class="spacer"></span>
+          <button class="btn sm" id="ctlBtn">Control off</button>
+          <button class="btn sm primary" id="dispOnBtn">Chalao</button>
+        </div>
+        <div class="disp-shell">
+          <img id="dispImg" alt="PC screen" class="hide">
+          <div class="disp-overlay" id="dispOverlay">
+            Display band hai.<br>
+            PC par chalao: <code>pc-display-stream</code>
+          </div>
+        </div>
+        <p class="small muted" style="margin-top:12px">Bina GPU, ~2–6 fps. Read-only default — “Control ON” karne par mouse/keyboard chalega.</p>
+      </section>
+
+      <!-- COMMANDS -->
+      <section class="view hide" id="view-commands">
+        <div class="card" style="margin-bottom:var(--s-4)">
+          <h3>Commands</h3>
+          <p class="small muted" style="margin:0">Tap karo - chalega. Jahan credential chahiye, wahan saaf likha hai.</p>
+        </div>
+        <div id="cmdList"></div>
+      </section>
+
+      <!-- FILES -->
+      <section class="view hide" id="view-files">
+        <div class="card" style="margin-bottom:var(--s-4);display:flex;align-items:center;gap:var(--s-3);flex-wrap:wrap">
+          <div><h3 style="margin:0">PC files</h3><p class="small muted" style="margin:0">Host ke $HOME ki list (PC se live).</p></div>
+          <span class="spacer"></span>
+          <button class="btn sm" id="filesRefresh">Refresh</button>
+        </div>
+        <div id="filesBody"><div class="skeleton" style="height:120px"></div></div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section class="view hide" id="view-settings">
+        <div class="grid two">
+          <div class="card">
+            <h3>PC setup</h3>
+            <p class="small muted">PC par ye do line chalao. Device token sirf tumhe dikhta hai.</p>
+            <div class="field"><label>Token + URL</label><code class="input mono" id="devToken" style="display:block;white-space:pre-wrap">…</code></div>
+            <p class="small muted" style="margin:0">Phir: <code>python3 pc-cloud.py</code> (chat) aur <code>./pc-display-stream</code> (display).</p>
+          </div>
+          <div class="card">
+            <h3>Password badlo</h3>
+            <div class="field"><label>Purana</label><input id="oldPass" class="input" type="password"></div>
+            <div class="field"><label>Naya</label><input id="newPass" class="input" type="password"></div>
+            <button class="btn primary" id="changeBtn">Badal do</button>
+          </div>
+        </div>
+      </section>
+    </main>
   </div>
+
+  <nav class="bottomnav" id="bnav">
+    <button data-view="chat" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a8 8 0 1 1-3.2-6.4"/><path d="M21 4v5h-5"/></svg>Chat</button>
+    <button data-view="display"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Display</button>
+    <button data-view="commands"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>Commands</button>
+    <button data-view="files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Files</button>
+    <button data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M4 12h2M18 12h2M12 4v2M12 18v2"/></svg>More</button>
+  </nav>
 </div>
 
-<div class="setup hide" id="chgBox">
-  <div class="card">
-    <h2>Password badlo</h2>
-    <p>Purana password, phir naya.</p>
-    <input id="oldpass" type="password" placeholder="purana password" autocomplete="current-password">
-    <input id="npass" type="password" placeholder="naya password (6+)" autocomplete="new-password">
-    <button id="doChg">Badal do</button>
-    <div class="err" id="chgErr"></div>
-    <button id="closeChg" style="margin-top:10px">Band karo</button>
-  </div>
-</div>
-
-<div class="setup hide" id="setupBox">
-  <div class="card">
-    <h2>PC setup (ek dafa)</h2>
-    <p>PC par ye do command chalao. Device token sirf tumhe dikhta hai.</p>
-    <code class="blk" id="tok"></code>
-    <code class="blk" id="steps"></code>
-    <button id="closeSetup">Band karo</button>
-  </div>
-</div>
+<div class="toasts" id="toasts"></div>
+<div id="modalHost"></div>
 
 <script>
 (function(){
-  var last = 0, timer = null, authed = false, known = {};
+  'use strict';
   var $ = function(id){ return document.getElementById(id); };
-  var log = $('log'), empty = $('empty');
+  var demo = new URLSearchParams(location.search).get('demo') === '1';
+  var state = { authed:false, needsSetup:false, view:'chat', since:0, known:{}, dispSeq:0, dispOn:false, ctl:false, timer:null, dispTimer:null, fps:{n:0,t:0} };
 
-  function esc(s){ return String(s == null ? '' : s).replace(/[&<>]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
-  function tstr(t){ var d = new Date(t); return d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
-
-  function sysLine(txt){
-    var d = document.createElement('div');
-    d.className = 'row';
-    d.innerHTML = '<div class="bubble" style="background:#3a2a12;border:1px solid #5a4218;color:#ffd8a1;max-width:92%"></div>';
-    d.querySelector('.bubble').textContent = txt;
-    log.appendChild(d);
-    log.scrollTop = log.scrollHeight;
-  }
-
-  function render(job){
-    if (known[job.id]) {
-      var old = known[job.id];
-      if (old.status === job.status && old.output === job.output) return;
-    }
-    var el = known[job.id] && known[job.id].el;
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'row me';
-      el.innerHTML = '<div class="bubble cmd">' + esc(job.cmd) + '</div><div class="meta">' + tstr(job.created) + '</div>';
-      log.appendChild(el);
-      var out = document.createElement('div');
-      out.className = 'row pc';
-      out.innerHTML = '<div class="bubble"></div><div class="meta"></div>';
-      log.appendChild(out);
-      el = { cmd: el, out: out };
-      empty.classList.add('hide');
-    }
-    var ob = el.out.querySelector('.bubble'), om = el.out.querySelector('.meta');
-    if (job.status === 'queued') { ob.textContent = 'PC ka intezaar...'; ob.className = 'bubble'; om.textContent = ''; }
-    else if (job.status === 'running') { ob.textContent = 'chal raha hai...'; ob.className = 'bubble'; om.textContent = ''; }
-    else {
-      ob.textContent = job.output || '(koi output nahi)';
-      ob.className = 'bubble';
-      var tail = [];
-      if (job.code !== null && job.code !== undefined) tail.push('exit ' + job.code);
-      if (job.ms) tail.push(Math.round(job.ms/100) / 10 + 's');
-      om.innerHTML = '<span class="' + (job.code ? 'bad' : 'ok') + '">' + esc(tail.join(' · ')) + '</span>';
-    }
-    known[job.id] = { status: job.status, output: job.output, el: el };
-  }
-
-  function show(authedNow, needsSetup){
-    authed = authedNow;
-    $('firstrun').classList.toggle('hide', !needsSetup || authedNow);
-    $('login').classList.toggle('hide', authedNow || !!needsSetup);
-    $('f').classList.toggle('hide', !authedNow);
-    $('out').classList.toggle('hide', !authedNow);
-    $('setupBtn').classList.toggle('hide', !authedNow);
-    $('chgBtn').classList.toggle('hide', !authedNow);
-    $('cmdBtn').classList.toggle('hide', !authedNow);
-    $('dispBtn').classList.toggle('hide', !authedNow);
-    if (authedNow && !timer) tick();
-  }
-
-  var slowTimer = null;
-  function tick(){
-    if (!slowTimer) slowTimer = setTimeout(function(){ $('status').textContent = 'server jag raha hai... (free host)'; }, 3500);
-    fetch('/api/state?since=' + last, {credentials:'same-origin'})
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        show(d.authed, d.needsSetup);
-        $('dot').classList.toggle('on', !!d.online);
-        $('status').textContent = d.online ? 'PC online' : 'PC offline';
-        (d.jobs || []).forEach(function(j){ render(j); if (j.created > last) last = j.created; });
-        if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; }
-        var atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 120;
-        if (atBottom) log.scrollTop = log.scrollHeight;
-      })
-      .catch(function(){ $('status').textContent = 'server se nahi juda'; })
-      .then(function(){ timer = setTimeout(tick, 1000); });
-  }
-
-  $('go').onclick = function(){
-    var pass = $('pass').value.trim();
-    if (!pass) return;
-    $('go').disabled = true; $('loginErr').textContent = '';
-    fetch('/api/login', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({pass: pass})})
-      .then(function(r){ return r.json().then(function(j){ return {s:r.status, j:j}; }); })
-      .then(function(o){
-        $('go').disabled = false;
-        if (o.s === 200) { $('pass').value=''; show(true); }
-        else $('loginErr').textContent = o.j.error || 'nahi khula';
-      })
-      .catch(function(){ $('go').disabled = false; $('loginErr').textContent = 'server se nahi juda'; });
+  /* ---------- theme ---------- */
+  var savedTheme = localStorage.getItem('zama-theme');
+  if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
+  $('themeBtn').onclick = function(){
+    var cur = document.documentElement.getAttribute('data-theme');
+    var next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('zama-theme', next);
   };
-  $('pass').addEventListener('keydown', function(e){ if (e.key === 'Enter') $('go').click(); });
 
-  $('f').onsubmit = function(e){
-    e.preventDefault();
-    var txt = $('txt').value.trim();
-    if (!txt) return;
-    $('txt').value = ''; $('txt').style.height = '44px';
-    fetch('/api/say', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({text: txt})})
-      .then(function(r){ return r.json(); })
-      .then(function(j){
-        if (j.job) { render(j.job); log.scrollTop = log.scrollHeight; }
-        else if (j.error) { sysLine(j.error); }
-      });
-  };
-  $('txt').addEventListener('input', function(){
-    this.style.height = '44px';
-    this.style.height = Math.min(this.scrollHeight, 130) + 'px';
+  /* ---------- toast ---------- */
+  function toast(msg, kind){
+    var t = document.createElement('div');
+    t.className = 'toast ' + (kind || '');
+    t.textContent = msg;
+    $('toasts').appendChild(t);
+    setTimeout(function(){ t.style.opacity = '0'; t.style.transform = 'translateY(6px)'; }, 2600);
+    setTimeout(function(){ t.remove(); }, 3200);
+  }
+
+  /* ---------- navigation ---------- */
+  var TITLES = { chat:'Chat', display:'Display', commands:'Commands', files:'Files', settings:'Settings' };
+  function setView(v){
+    state.view = v;
+    ['chat','display','commands','files','settings'].forEach(function(k){
+      $('view-' + k).classList.toggle('hide', k !== v);
+    });
+    document.querySelectorAll('#nav button, #bnav button').forEach(function(b){
+      if (b.dataset.view === v) b.setAttribute('aria-current','page');
+      else b.removeAttribute('aria-current');
+    });
+    $('viewTitle').textContent = TITLES[v] || 'Zama PC';
+    if (v === 'display') dispStart(); else dispStop();
+    if (v === 'commands') loadCommands();
+    if (v === 'files') loadFiles();
+    if (v === 'settings') loadDevice();
+  }
+  document.querySelectorAll('#nav button, #bnav button').forEach(function(b){
+    b.onclick = function(){ setView(b.dataset.view); };
   });
 
-  $('out').onclick = function(){
-    fetch('/api/logout', {method:'POST', credentials:'same-origin'}).then(function(){ location.reload(); });
-  };
-  $('setupBtn').onclick = function(){
-    fetch('/api/device', {credentials:'same-origin'})
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        var base = location.origin;
-        $('tok').textContent = 'export PC_WEB_URL=' + base + '\nexport PC_DEVICE_TOKEN=' + d.deviceToken;
-        $('steps').textContent = 'python3 pc-cloud.py        # isi folder me, jahan pc wrapper hai';
-        $('setupBox').classList.remove('hide');
-      });
-  };
-  $('closeSetup').onclick = function(){ $('setupBox').classList.add('hide'); };
+  /* ---------- api ---------- */
+  function api(path, opts){
+    return fetch(path, Object.assign({credentials:'same-origin', headers:{'content-type':'application/json'}}, opts || {}))
+      .then(function(r){ return r.json().then(function(j){ return {s:r.status, j:j}; }); });
+  }
 
+  /* ---------- auth ---------- */
+  function showAuth(needsSetup){
+    $('auth').classList.remove('hide');
+    $('app').classList.add('hide');
+    $('loginForm').classList.toggle('hide', !!needsSetup);
+    $('setupForm').classList.toggle('hide', !needsSetup);
+    $('authSub').textContent = needsSetup ? 'pehli baar - password banao' : 'apne PC ka control';
+  }
+  function showApp(){
+    $('auth').classList.add('hide');
+    $('app').classList.remove('hide');
+    setView(state.view);
+    tick();
+  }
+  $('go').onclick = function(){
+    var p = $('pass').value; if (!p) return;
+    $('go').disabled = true; $('loginErr').textContent = '';
+    api('/api/login', {method:'POST', body: JSON.stringify({pass:p})}).then(function(o){
+      $('go').disabled = false;
+      if (o.s === 200) { $('pass').value=''; showApp(); }
+      else if (o.s === 409) { showAuth(true); }
+      else $('loginErr').textContent = o.j.error || 'nahi khula';
+    }).catch(function(){ $('go').disabled = false; $('loginErr').textContent = 'server se nahi juda'; });
+  };
+  $('pass').addEventListener('keydown', function(e){ if (e.key === 'Enter') $('go').click(); });
   $('setpass').onclick = function(){
     var a = $('newpass').value, b = $('newpass2').value;
     $('frErr').textContent = '';
-    if (a.length < 6) { $('frErr').textContent = 'kam se kam 6 character'; return; }
-    if (a !== b) { $('frErr').textContent = 'dono password alag hain'; return; }
+    if (a.length < 6) return void ($('frErr').textContent = 'kam se kam 6 character');
+    if (a !== b) return void ($('frErr').textContent = 'dono password alag hain');
     $('setpass').disabled = true;
-    fetch('/api/setup', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({pass: a})})
-      .then(function(r){ return r.json().then(function(j){ return {s:r.status, j:j}; }); })
-      .then(function(o){
-        $('setpass').disabled = false;
-        if (o.s === 200) { $('newpass').value=''; $('newpass2').value=''; show(true, false); }
-        else $('frErr').textContent = o.j.error || 'nahi hua';
-      })
-      .catch(function(){ $('setpass').disabled = false; $('frErr').textContent = 'server se nahi juda'; });
+    api('/api/setup', {method:'POST', body: JSON.stringify({pass:a})}).then(function(o){
+      $('setpass').disabled = false;
+      if (o.s === 200) { $('newpass').value=''; $('newpass2').value=''; toast('Password set ho gaya', 'ok'); showApp(); }
+      else $('frErr').textContent = o.j.error || 'nahi hua';
+    }).catch(function(){ $('setpass').disabled = false; $('frErr').textContent = 'server se nahi juda'; });
   };
-  // ---------- display ----------
-  var dispSeq = 0, dispOn = false, ctlOn = false, dispTimer = null;
-  function dispRender(d){
-    if (!d || !d.jpeg) return;
-    var img = $('dispImg');
-    img.src = 'data:image/jpeg;base64,' + d.jpeg;
-    img.style.display = 'block';
-    $('dispMsg').style.display = 'none';
-    dispSeq = d.seq || dispSeq;
-    $('dispStat').textContent = (d.w && d.h ? d.w + 'x' + d.h + ' · ' : '') + 'frame ' + dispSeq;
+  $('logoutBtn').onclick = function(){ api('/api/logout', {method:'POST'}).then(function(){ location.reload(); }); };
+
+  /* ---------- chat ---------- */
+  function fmtTime(t){ var d = new Date(t); return d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
+  function addSys(txt){
+    var el = document.createElement('div');
+    el.className = 'msg sys';
+    el.innerHTML = '<div class="bubble"></div>';
+    el.querySelector('.bubble').textContent = txt;
+    $('chatLog').appendChild(el);
+    $('chatLog').scrollTop = $('chatLog').scrollHeight;
   }
-  function dispLoop(){
-    if (!dispOn) return;
-    fetch('/api/display/frame?since=' + dispSeq + '&wait=10', {credentials:'same-origin'})
-      .then(function(r){ if (r.status === 204) { return null; } return r.json(); })
+  function renderJob(j){
+    var k = state.known[j.id];
+    if (k && k.status === j.status && k.output === j.output) return;
+    var nodes = k && k.nodes;
+    if (!nodes) {
+      var me = document.createElement('div');
+      me.className = 'msg me';
+      me.innerHTML = '<div class="bubble"></div><div class="meta"></div>';
+      me.querySelector('.bubble').textContent = j.cmd;
+      me.querySelector('.meta').textContent = fmtTime(j.created);
+      var pc = document.createElement('div');
+      pc.className = 'msg pc';
+      pc.innerHTML = '<div class="bubble"></div><div class="meta"></div>';
+      $('chatLog').appendChild(me); $('chatLog').appendChild(pc);
+      nodes = { pc: pc };
+      $('chatEmpty').classList.add('hide');
+    }
+    var b = nodes.pc.querySelector('.bubble'), m = nodes.pc.querySelector('.meta');
+    if (j.status === 'queued') { b.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>'; m.textContent = 'queue me…'; }
+    else if (j.status === 'running') { b.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>'; m.textContent = 'chal raha hai…'; }
+    else {
+      b.textContent = j.output || '(koi output nahi)';
+      var bits = [];
+      if (j.code !== null && j.code !== undefined) bits.push('exit ' + j.code);
+      if (j.ms) bits.push((Math.round(j.ms / 100) / 10) + 's');
+      m.innerHTML = '<span class="' + (j.code ? 'badge danger' : 'badge ok') + '">' + (bits.join(' · ') || 'done') + '</span>';
+    }
+    state.known[j.id] = { status:j.status, output:j.output, nodes:nodes };
+  }
+  function tick(){
+    fetch('/api/state?since=' + state.since, {credentials:'same-origin'})
+      .then(function(r){ return r.json(); })
       .then(function(d){
-        if (d) dispRender(d);
-        else { $('dispStat').textContent = 'PC se frame nahi aa raha'; }
+        if (!d.authed) { showAuth(!!d.needsSetup); return; }
+        $('pcDot').className = 'dot' + (d.online ? ' on' : ' warn');
+        $('pcText').textContent = d.online ? 'PC online' : 'PC offline';
+        (d.jobs || []).forEach(function(j){ renderJob(j); if (j.created > state.since) state.since = j.created; });
+        var log = $('chatLog');
+        if (log.scrollHeight - log.scrollTop - log.clientHeight < 140) log.scrollTop = log.scrollHeight;
       })
-      .catch(function(){ $('dispStat').textContent = 'connection toot gaya'; })
-      .then(function(){ dispTimer = setTimeout(dispLoop, 120); });
+      .catch(function(){ $('pcText').textContent = 'server se nahi juda'; })
+      .then(function(){ state.timer = setTimeout(tick, 1000); });
   }
+  $('chatForm').onsubmit = function(e){
+    e.preventDefault();
+    var t = $('chatInput').value.trim(); if (!t) return;
+    $('chatInput').value = ''; $('chatInput').style.height = '46px';
+    api('/api/say', {method:'POST', body: JSON.stringify({text:t})}).then(function(o){
+      if (o.j && o.j.job) renderJob(o.j.job);
+      else if (o.j && o.j.error) addSys(o.j.error);
+    }).catch(function(){ addSys('server se nahi juda'); });
+  };
+  $('chatInput').addEventListener('input', function(){
+    this.style.height = '46px';
+    this.style.height = Math.min(this.scrollHeight, 140) + 'px';
+  });
+
+  /* ---------- display ---------- */
   function dispStart(){
-    $('dispWrap').classList.remove('hide');
-    dispOn = true; dispSeq = 0;
-    fetch('/api/display', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
-      $('dispStat').textContent = d.on ? 'display chalu' : 'display band';
-    });
+    if (state.dispOn) return;
+    state.dispOn = true; state.dispSeq = 0; state.fps = {n:0,t:Date.now()};
     dispLoop();
   }
-  function dispStop(){ dispOn = false; if (dispTimer) clearTimeout(dispTimer); $('dispWrap').classList.add('hide'); }
-
+  function dispStop(){ state.dispOn = false; if (state.dispTimer) clearTimeout(state.dispTimer); }
+  function dispLoop(){
+    if (!state.dispOn) return;
+    fetch('/api/display/frame?since=' + state.dispSeq + '&wait=8', {credentials:'same-origin'})
+      .then(function(r){ return r.status === 204 ? null : r.json(); })
+      .then(function(d){
+        if (d && d.jpeg) {
+          $('dispImg').src = 'data:image/jpeg;base64,' + d.jpeg;
+          $('dispImg').classList.remove('hide');
+          $('dispOverlay').classList.add('hide');
+          state.dispSeq = d.seq;
+          $('dispDot').className = 'dot on';
+          $('dispState').textContent = (d.w && d.h ? d.w + '×' + d.h : 'live');
+          state.fps.n++;
+          var dt = (Date.now() - state.fps.t) / 1000;
+          if (dt >= 2) { $('dispFps').textContent = 'fps: ' + (state.fps.n / dt).toFixed(1); state.fps = {n:0,t:Date.now()}; }
+        } else {
+          $('dispDot').className = 'dot warn';
+          $('dispState').textContent = 'PC se frame nahi aa raha';
+        }
+      })
+      .catch(function(){ $('dispState').textContent = 'connection toot gaya'; })
+      .then(function(){ state.dispTimer = setTimeout(dispLoop, 150); });
+  }
   function sendInput(ev){
-    if (!ctlOn) return;
-    fetch('/api/display/input', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify(ev)});
+    if (!state.ctl) return;
+    api('/api/display/input', {method:'POST', body: JSON.stringify(ev)});
   }
   function xy(e){
     var img = $('dispImg'), r = img.getBoundingClientRect();
     var w = img.naturalWidth || 1280, h = img.naturalHeight || 720;
-    var x = Math.round((e.clientX - r.left) * w / r.width);
-    var y = Math.round((e.clientY - r.top) * h / r.height);
-    return {x: Math.max(0, Math.min(w, x)), y: Math.max(0, Math.min(h, y))};
+    return {
+      x: Math.max(0, Math.min(w, Math.round((e.clientX - r.left) * w / r.width))),
+      y: Math.max(0, Math.min(h, Math.round((e.clientY - r.top) * h / r.height)))
+    };
   }
   var lastMove = 0;
   $('dispImg').addEventListener('mousemove', function(e){
-    if (!ctlOn) return;
+    if (!state.ctl) return;
     var t = Date.now(); if (t - lastMove < 80) return; lastMove = t;
     var p = xy(e); sendInput({t:'move', x:p.x, y:p.y});
   });
   $('dispImg').addEventListener('mousedown', function(e){
-    var p = xy(e); sendInput({t:'click', x:p.x, y:p.y, b: (e.button === 2 ? 3 : 1)});
-    e.preventDefault();
+    var p = xy(e); sendInput({t:'click', x:p.x, y:p.y, b:(e.button === 2 ? 3 : 1)}); e.preventDefault();
   });
   $('dispImg').addEventListener('contextmenu', function(e){ e.preventDefault(); });
-  var KEYMAP = {Enter:'Return',Backspace:'BackSpace',Tab:'Tab',Escape:'Escape',ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right',' ':'space','.':'period','/':'slash','-':'minus','=':'equal'};
-  $('dispImg').addEventListener('keydown', function(e){});
+  var KEYS = {Enter:'Return', Backspace:'BackSpace', Tab:'Tab', Escape:'Escape', ArrowUp:'Up', ArrowDown:'Down', ArrowLeft:'Left', ArrowRight:'Right', ' ':'space', '.':'period', '/':'slash', '-':'minus', '=':'equal'};
   document.addEventListener('keydown', function(e){
-    if (!dispOn || !ctlOn) return;
-    var k = KEYMAP[e.key] || (e.key.length === 1 ? e.key : '');
+    if (!state.dispOn || !state.ctl) return;
+    var k = KEYS[e.key] || (e.key.length === 1 ? e.key : '');
     if (!k) return;
     e.preventDefault();
     sendInput({t:'key', k:k});
   });
-  $('dispBtn').onclick = dispStart;
-  $('dispClose').onclick = dispStop;
   $('ctlBtn').onclick = function(){
-    ctlOn = !ctlOn;
-    this.textContent = ctlOn ? 'Control ON' : 'Control off';
-    this.style.background = ctlOn ? '#1d6b4f' : '#182231';
-    $('dispImg').style.cursor = ctlOn ? 'crosshair' : 'default';
+    state.ctl = !state.ctl;
+    this.textContent = state.ctl ? 'Control ON' : 'Control off';
+    this.classList.toggle('primary', state.ctl);
+    $('dispImg').style.cursor = state.ctl ? 'crosshair' : 'default';
   };
+  $('dispOnBtn').onclick = function(){ dispStart(); toast('Display jud raha hai…'); };
 
-  $('cmdBtn').onclick = function(){
+  /* ---------- commands ---------- */
+  var cmdLoaded = false;
+  function loadCommands(){
+    if (cmdLoaded) return;
     fetch('/api/commands', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
-      var box = $('cmdList'); box.innerHTML = '';
-      var last = '';
+      var box = $('cmdList'); box.innerHTML = ''; var last = '';
       (d.commands || []).forEach(function(c){
         if (c.cat !== last) {
           last = c.cat;
-          var h = document.createElement('div');
-          h.textContent = c.cat;
-          h.style.cssText = 'margin:14px 0 6px;font-size:12px;letter-spacing:.08em;color:#8b9bb0';
-          box.appendChild(h);
+          var h = document.createElement('div'); h.className = 'cat'; h.textContent = c.cat; box.appendChild(h);
         }
         var b = document.createElement('button');
-        b.style.cssText = 'display:block;width:100%;text-align:left;margin:6px 0;padding:10px 12px';
-        b.textContent = c.phrase;
-        if (c.need) {
-          var s2 = document.createElement('span');
-          s2.style.cssText = 'display:block;font-size:11px;color:#ffb454;margin-top:3px';
-          s2.textContent = 'credential chahiye: ' + c.need;
-          b.appendChild(s2);
-        } else if (c.note) {
-          var s3 = document.createElement('span');
-          s3.style.cssText = 'display:block;font-size:11px;color:#8b9bb0;margin-top:3px';
-          s3.textContent = c.note;
-          b.appendChild(s3);
-        }
+        b.className = 'cmd';
+        b.innerHTML = '<span class="t"><b></b><span></span></span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>';
+        b.querySelector('b').textContent = c.phrase;
+        var sub = b.querySelector('.t span');
+        if (c.need) { sub.textContent = 'credential chahiye: ' + c.need; sub.className = 'needs'; }
+        else if (c.note) { sub.textContent = c.note; }
+        else { sub.textContent = c.back || ''; }
         b.onclick = function(){
-          $('cmdBox').classList.add('hide');
-          fetch('/api/run', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({id: c.id})})
-            .then(function(r){ return r.json(); })
-            .then(function(j){ if (j.job) { render(j.job); log.scrollTop = log.scrollHeight; } else { sysLine(j.error || 'nahi chala'); } });
+          setView('chat');
+          api('/api/run', {method:'POST', body: JSON.stringify({id:c.id})}).then(function(o){
+            if (o.j && o.j.job) renderJob(o.j.job);
+            else if (o.j && o.j.error) addSys(o.j.error);
+          });
         };
         box.appendChild(b);
       });
-      $('cmdBox').classList.remove('hide');
+      cmdLoaded = true;
+    }).catch(function(){ $('cmdList').innerHTML = '<div class="empty">commands load nahi hue</div>'; });
+  }
+
+  /* ---------- files ---------- */
+  function loadFiles(){
+    var body = $('filesBody');
+    body.innerHTML = '<div class="skeleton" style="height:120px"></div>';
+    api('/api/say', {method:'POST', body: JSON.stringify({text:'/ls -la /mnt/host 2>/dev/null | head -40'})}).then(function(o){
+      if (!o.j || !o.j.job) { body.innerHTML = '<div class="empty">' + ((o.j && o.j.error) || 'nahi chala') + '</div>'; return; }
+      var id = o.j.job.id;
+      var tries = 0;
+      var poll = setInterval(function(){
+        tries++;
+        fetch('/api/state?since=0', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
+          var job = (d.jobs || []).filter(function(x){ return x.id === id; })[0];
+          if (job && job.status === 'done') { clearInterval(poll); renderFiles(job.output); }
+          else if (tries > 25) { clearInterval(poll); body.innerHTML = '<div class="empty">PC se jawab nahi aaya — poller chalu hai?</div>'; }
+        });
+      }, 700);
+    });
+  }
+  function renderFiles(text){
+    var lines = String(text || '').split('\n').filter(function(l){ return l && !/^total /.test(l); });
+    if (!lines.length) { $('filesBody').innerHTML = '<div class="empty">koi file nahi mili</div>'; return; }
+    var rows = lines.map(function(l){
+      var p = l.trim().split(/\s+/);
+      if (p.length < 9) return null;
+      return { perm:p[0], size:p[4], name:p.slice(8).join(' ') };
+    }).filter(Boolean);
+    var html = '<div class="card" style="padding:0;overflow:hidden"><table class="table"><thead><tr><th>Naam</th><th>Size</th><th>Mode</th></tr></thead><tbody>';
+    rows.forEach(function(r){
+      html += '<tr><td><code>' + esc(r.name) + '</code></td><td>' + esc(r.size) + '</td><td class="muted">' + esc(r.perm) + '</td></tr>';
+    });
+    $('filesBody').innerHTML = html + '</tbody></table></div>';
+  }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  $('filesRefresh').onclick = loadFiles;
+
+  /* ---------- settings ---------- */
+  function loadDevice(){
+    fetch('/api/device', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
+      $('devToken').textContent = 'export PC_WEB_URL=' + location.origin + '\nexport PC_DEVICE_TOKEN=' + d.deviceToken;
+    });
+  }
+  $('changeBtn').onclick = function(){
+    var o = $('oldPass').value, n = $('newPass').value;
+    if (n.length < 6) return void toast('naya password 6+ chahiye', 'err');
+    api('/api/change', {method:'POST', body: JSON.stringify({old:o, new:n})}).then(function(r){
+      if (r.s === 200) { $('oldPass').value=''; $('newPass').value=''; toast('Password badal gaya', 'ok'); }
+      else toast(r.j.error || 'nahi hua', 'err');
     });
   };
-  $('closeCmd').onclick = function(){ $('cmdBox').classList.add('hide'); };
-  $('chgBtn').onclick = function(){ $('chgBox').classList.remove('hide'); };
-  $('closeChg').onclick = function(){ $('chgBox').classList.add('hide'); };
-  $('doChg').onclick = function(){
-    $('chgErr').textContent = '';
-    var o = $('oldpass').value, n = $('npass').value;
-    if (n.length < 6) { $('chgErr').textContent = 'naya password 6+ chahiye'; return; }
-    fetch('/api/change', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({old:o, new:n})})
-      .then(function(r){ return r.json().then(function(j){ return {s:r.status, j:j}; }); })
-      .then(function(x){
-        if (x.s === 200) { $('oldpass').value=''; $('npass').value=''; $('chgBox').classList.add('hide'); alert('Password badal gaya'); }
-        else $('chgErr').textContent = x.j.error || 'nahi hua';
-      })
-      .catch(function(){ $('chgErr').textContent = 'server se nahi juda'; });
-  };
 
-  fetch('/api/state', {credentials:'same-origin'})
-    .then(function(r){ return r.json(); })
-    .then(function(d){ show(d.authed, d.needsSetup); })
-    .catch(function(){});
+  /* ---------- demo mode (design preview, koi API call nahi) ---------- */
+  function demoMode(){
+    $('auth').classList.add('hide');
+    $('app').classList.remove('hide');
+    var log = $('chatLog');
+    log.innerHTML = '';
+    [
+      ['me', 'game ka status batao', '00:12'],
+      ['pc', 'Kaam: street-empire\nSite: chal rahi hai (200) - https://zamaos.vercel.app\nRepo: aakhri commit 4f2a1c9 - "fix touch controls" (3 ghante pehle)', '00:12 · exit 0'],
+      ['me', 'kaunsi site down hai', '00:13'],
+      ['pc', 'UP   zama-os  https://zamaos.vercel.app\nUP   zama-pc-web  https://zama-pc-web.onrender.com\nDOWN direct-dl  https://zama-direct-dl.onrender.com (code 0)', '00:13 · exit 0'],
+      ['sys', 'PC offline hai - PC par `python3 pc-cloud.py` chalu karo. Command queue me nahi daali.', ''],
+      ['me', '/df -h', '00:14'],
+      ['pc', 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/nvme0n1p2  476G  182G  270G  41% /\n/dev/nvme0n1p1  511M  6.1M  505M   2% /boot/efi', '00:14 · exit 0']
+    ].forEach(function(r){
+      var el = document.createElement('div');
+      el.className = 'msg ' + r[0];
+      el.innerHTML = '<div class="bubble"></div><div class="meta"></div>';
+      el.querySelector('.bubble').textContent = r[1];
+      el.querySelector('.meta').textContent = r[2];
+      log.appendChild(el);
+    });
+    $('chatEmpty').classList.add('hide');
+    $('pcDot').className = 'dot on';
+    $('pcText').textContent = 'PC online';
+    state.view = 'chat'; setView('chat');
+    $('chatForm').onsubmit = function(e){ e.preventDefault(); toast('Demo mode - koi command nahi chalti'); };
+    $('go').onclick = function(){ toast('Demo mode'); };
+    $('logoutBtn').textContent = 'Demo';
+    $('logoutBtn').onclick = function(){ location.href = '/'; };
+    document.title = 'Zama PC — design preview';
+  }
+
+  /* ---------- boot ---------- */
+  if (demo) { demoMode(); return; }
+  fetch('/api/state', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
+    if (d.authed) showApp(); else showAuth(!!d.needsSetup);
+  }).catch(function(){ showAuth(false); });
 })();
 </script>
 </body>

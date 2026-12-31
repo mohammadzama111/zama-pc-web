@@ -11,6 +11,7 @@ Env:
   PC_XDOTOOL   (optional) xdotool ka path
 """
 import base64
+import hashlib
 import json
 import os
 import shutil
@@ -24,7 +25,7 @@ URL = (os.environ.get("PC_WEB_URL") or "").rstrip("/")
 TOK = (os.environ.get("PC_DEVICE_TOKEN") or "").strip()
 DISP = os.environ.get("PC_DISPLAY") or ":1"
 GEOM = os.environ.get("PC_GEOM") or "1280x720"
-FPS = float(os.environ.get("PC_FPS") or 3)
+FPS = float(os.environ.get("PC_FPS") or 6)
 QUAL = os.environ.get("PC_QUALITY") or "65"
 CAPTURE = os.environ.get("PC_CAPTURE") or ""
 XDOTOOL = os.environ.get("PC_XDOTOOL") or (shutil.which("xdotool") or "xdotool")
@@ -89,16 +90,28 @@ def main():
     print("display agent chalu ->", URL, "| display", DISP, GEOM, "| fps", FPS)
     interval = 1.0 / max(0.5, FPS)
     fails = 0
+    last_hash = ""
+    sent = 0
+    force = True
     while True:
         started = time.time()
         try:
             jpg = grab()
             if jpg:
-                post("/api/display/frame", {"jpeg": base64.b64encode(jpg).decode(), "w": W, "h": H})
+                h = hashlib.sha1(jpg).hexdigest()
+                # screen na badli ho to frame dobara mat bhejo (bandwidth bachao, input ke waqt turant bhejo)
+                if force or h != last_hash:
+                    post("/api/display/frame", {"jpeg": base64.b64encode(jpg).decode(), "w": W, "h": H})
+                    last_hash = h
+                    sent += 1
+                    force = False
                 fails = 0
-            res = get("/api/display/input?wait=1", timeout=10)
-            for ev in (res.get("events") or []):
+            res = get("/api/display/input?wait=0", timeout=6)
+            events = res.get("events") or []
+            for ev in events:
                 apply(ev)
+            if events:
+                force = True  # input ke baad turant naya frame
         except urllib.error.HTTPError as e:
             print("http", e.code, file=sys.stderr)
             time.sleep(2)

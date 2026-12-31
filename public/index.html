@@ -63,6 +63,7 @@
   <span class="grow"></span>
   <span class="chip" id="status">PC offline</span>
   <button id="setupBtn" class="hide" title="Setup">Setup</button>
+  <button id="dispBtn" class="hide" title="Display">Display</button>
   <button id="cmdBtn" class="hide" title="Commands">Commands</button>
   <button id="chgBtn" class="hide" title="Password badlo">Password</button>
   <button id="out" class="hide" title="Logout">Logout</button>
@@ -93,6 +94,25 @@
     <input id="pass" type="password" placeholder="passphrase" autocomplete="current-password">
     <button id="go">Kholo</button>
     <div class="err" id="loginErr"></div>
+  </div>
+</div>
+
+<div id="dispWrap" class="hide" style="position:fixed;inset:0;background:#05080c;z-index:30;display:flex;flex-direction:column">
+  <div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid #1e2733;background:#0e141c">
+    <b style="font-size:15px">Zama PC Display</b>
+    <span id="dispStat" style="font-size:12px;color:#8b9bb0">jud raha hai...</span>
+    <span style="flex:1"></span>
+    <button id="ctlBtn" style="padding:6px 12px">Control off</button>
+    <button id="dispClose" style="padding:6px 12px">Band</button>
+  </div>
+  <div style="flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000">
+    <img id="dispImg" alt="" style="max-width:100%;max-height:100%;object-fit:contain;display:block;touch-action:none" draggable="false">
+    <div id="dispMsg" style="position:absolute;color:#8b9bb0;font-size:14px;text-align:center;padding:20px;line-height:1.7">
+      Display band hai.<br>PC par: <code>pc-display stream</code>
+    </div>
+  </div>
+  <div style="padding:6px 12px;font-size:11px;color:#8b9bb0;border-top:1px solid #1e2733;background:#0e141c">
+    Dheema chalega (bina GPU, ~2-4 fps). Read-only default - Control on karne par mouse/keyboard chalega.
   </div>
 </div>
 
@@ -177,6 +197,7 @@
     $('setupBtn').classList.toggle('hide', !authedNow);
     $('chgBtn').classList.toggle('hide', !authedNow);
     $('cmdBtn').classList.toggle('hide', !authedNow);
+    $('dispBtn').classList.toggle('hide', !authedNow);
     if (authedNow && !timer) tick();
   }
 
@@ -254,6 +275,78 @@
       })
       .catch(function(){ $('setpass').disabled = false; $('frErr').textContent = 'server se nahi juda'; });
   };
+  // ---------- display ----------
+  var dispSeq = 0, dispOn = false, ctlOn = false, dispTimer = null;
+  function dispRender(d){
+    if (!d || !d.jpeg) return;
+    var img = $('dispImg');
+    img.src = 'data:image/jpeg;base64,' + d.jpeg;
+    img.style.display = 'block';
+    $('dispMsg').style.display = 'none';
+    dispSeq = d.seq || dispSeq;
+    $('dispStat').textContent = (d.w && d.h ? d.w + 'x' + d.h + ' · ' : '') + 'frame ' + dispSeq;
+  }
+  function dispLoop(){
+    if (!dispOn) return;
+    fetch('/api/display/frame?since=' + dispSeq + '&wait=10', {credentials:'same-origin'})
+      .then(function(r){ if (r.status === 204) { return null; } return r.json(); })
+      .then(function(d){
+        if (d) dispRender(d);
+        else { $('dispStat').textContent = 'PC se frame nahi aa raha'; }
+      })
+      .catch(function(){ $('dispStat').textContent = 'connection toot gaya'; })
+      .then(function(){ dispTimer = setTimeout(dispLoop, 120); });
+  }
+  function dispStart(){
+    $('dispWrap').classList.remove('hide');
+    dispOn = true; dispSeq = 0;
+    fetch('/api/display', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
+      $('dispStat').textContent = d.on ? 'display chalu' : 'display band';
+    });
+    dispLoop();
+  }
+  function dispStop(){ dispOn = false; if (dispTimer) clearTimeout(dispTimer); $('dispWrap').classList.add('hide'); }
+
+  function sendInput(ev){
+    if (!ctlOn) return;
+    fetch('/api/display/input', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify(ev)});
+  }
+  function xy(e){
+    var img = $('dispImg'), r = img.getBoundingClientRect();
+    var w = img.naturalWidth || 1280, h = img.naturalHeight || 720;
+    var x = Math.round((e.clientX - r.left) * w / r.width);
+    var y = Math.round((e.clientY - r.top) * h / r.height);
+    return {x: Math.max(0, Math.min(w, x)), y: Math.max(0, Math.min(h, y))};
+  }
+  var lastMove = 0;
+  $('dispImg').addEventListener('mousemove', function(e){
+    if (!ctlOn) return;
+    var t = Date.now(); if (t - lastMove < 80) return; lastMove = t;
+    var p = xy(e); sendInput({t:'move', x:p.x, y:p.y});
+  });
+  $('dispImg').addEventListener('mousedown', function(e){
+    var p = xy(e); sendInput({t:'click', x:p.x, y:p.y, b: (e.button === 2 ? 3 : 1)});
+    e.preventDefault();
+  });
+  $('dispImg').addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  var KEYMAP = {Enter:'Return',Backspace:'BackSpace',Tab:'Tab',Escape:'Escape',ArrowUp:'Up',ArrowDown:'Down',ArrowLeft:'Left',ArrowRight:'Right',' ':'space','.':'period','/':'slash','-':'minus','=':'equal'};
+  $('dispImg').addEventListener('keydown', function(e){});
+  document.addEventListener('keydown', function(e){
+    if (!dispOn || !ctlOn) return;
+    var k = KEYMAP[e.key] || (e.key.length === 1 ? e.key : '');
+    if (!k) return;
+    e.preventDefault();
+    sendInput({t:'key', k:k});
+  });
+  $('dispBtn').onclick = dispStart;
+  $('dispClose').onclick = dispStop;
+  $('ctlBtn').onclick = function(){
+    ctlOn = !ctlOn;
+    this.textContent = ctlOn ? 'Control ON' : 'Control off';
+    this.style.background = ctlOn ? '#1d6b4f' : '#182231';
+    $('dispImg').style.cursor = ctlOn ? 'crosshair' : 'default';
+  };
+
   $('cmdBtn').onclick = function(){
     fetch('/api/commands', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
       var box = $('cmdList'); box.innerHTML = '';

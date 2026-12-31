@@ -75,6 +75,16 @@ async function workStatus(work) {
   return out.join('\n');
 }
 
+async function allStatus() {
+  const rows = [];
+  for (const w of WORKS) {
+    if (!w.site) continue;
+    const r = await head(w.site, 8000);
+    rows.push((r.ok ? 'UP   ' : 'DOWN ') + w.id + '  ' + w.site + (r.ok ? '' : ' (code ' + (r.code || 'x') + ')'));
+  }
+  return rows.length ? rows.join('\n') : 'Kisi work ka URL record me nahi hai.';
+}
+
 async function deploy(work) {
   const key = 'DEPLOY_HOOK_' + work.id.toUpperCase().replace(/-/g, '_');
   const hook = (process.env[key] || '').trim();
@@ -134,6 +144,7 @@ async function run(intent) {
     if (!intent.work) return 'Kaunsa kaam deploy karna hai? Naam likho.';
     return await deploy(intent.work);
   }
+  if (intent.act === 'allstatus') return await allStatus();
   if (intent.act === 'library') return await libraryCount();
   if (intent.act === 'video') {
     const w = intent.work && intent.work.yt ? intent.work : WORKS.find(x => x.yt);

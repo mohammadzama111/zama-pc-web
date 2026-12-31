@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""pc-cloud - PC ko website se chalao (poller).
+
+PC par chalta hai, bahar se koi port nahi khulta. Ye khud site se poochta hai:
+"koi kaam hai?" -> kaam milta hai -> zama-pc ke `pc` wrapper se chalata hai ->
+output wapas site par. History local audit log me rehti hai.
+
+Chalane se pehle:
+    export PC_WEB_URL=https://<site>
+    export PC_DEVICE_TOKEN=<site ke Setup panel se>
+    python3 pc-cloud.py
+
+Env (optional):
+    PC_BIN=/path/to/pc        (default: pc PATH me)
+    PC_AUDIT=~/.local/share/zama-pc/audit.jsonl
+    PC_TIMEOUT=600            (seconds, per command)
+    PC_OUT_CAP=8192           (bytes)
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+URL = (os.environ.get("PC_WEB_URL") or "").rstrip("/")
+TOKEN = (os.environ.get("PC_DEVICE_TOKEN") or "").strip()
+PC = os.environ.get("PC_BIN") or "pc"
+AUDIT = os.path.expanduser(os.environ.get("PC_AUDIT") or "~/.local/share/zama-pc/audit.jsonl")
+TIMEOUT = int(os.environ.get("PC_TIMEOUT") or 600)
+OUT_CAP = int(os.environ.get("PC_OUT_CAP") or 8192)
+WAIT = 25
+
+# Ye commands kabhi nahi chalengi - galti se bhi nahi.
+BLOCK = [
+    r"\brm\s+(-[a-zA-Z]*\s+)*-?[a-zA-Z]*[rR][a-zA-Z]*\s+/(\s|$)",
+    r"\brm\s+-[a-zA-Z]*[rR][a-zA-Z]*f?\s+/\*",
+    r"\bmkfs(\.\w+)?\b",
+    r"\bdd\s+[^\n]*\bof=/dev/(sd|nvme|vd|hd)",
+    r"\b(shutdown|reboot|poweroff|halt)\b",
+    r"\binit\s+[06]\b",
+    r"\bwipefs\b",
+    r"\bfdisk\b|\bsfdisk\b|\bparted\b",
+    r":\s*\(\s*\)\s*\{.*\};?\s*:",
+    r"\bchmod\s+-R\s+0?777\s+/\s*$",
+    r"\bchown\s+-R\s+\S+\s+/\s*$",
+    r">\s*/dev/(sd|nvme|vd)",
+    r"\b(apt|apt-get)\s+(remove|purge)\s+--?auto-remove\s+(libc6|systemd|linux-image)",
+    r"\bmv\s+/\s+/dev/null",
+    r"\bcrontab\s+-r\b",
+    r"\buserdel\s+-r\s+root\b",
+]
+BLOCK_RE = [re.compile(p, re.IGNORECASE) for p in BLOCK]
+
+
+def blocked(cmd):
+    for rx in BLOCK_RE:
+        if rx.search(cmd):
+            return rx.pattern
+    return None
+
+
+def req(path, data=None, timeout=70, wait=False):
+    url = URL + path
+    body = None
+    headers = {"Authorization": "Bearer " + TOKEN}
+    if data is not None:
+        body = json.dumps(data).encode()
+        headers["Content-Type"] = "application/json"
+    r = urllib.request.Request(url, data=body, headers=headers, method="POST" if data is not None else "GET")
+    try:
+        with urllib.request.urlopen(r, timeout=timeout) as resp:
+            if resp.status == 204:
+                return None
+            raw = resp.read()
+            return json.loads(raw.decode() or "{}")
+    except urllib.error.HTTPError as e:
+        if e.code == 204:
+            return None
+        detail = ""
+        try:
+            detail = e.read().decode()[:200]
+        except Exception:
+            pass
+        raise RuntimeError("HTTP %s %s %s" % (e.code, path, detail))
+
+
+def audit_add(rec):
+    try:
+        os.makedirs(os.path.dirname(AUDIT), exist_ok=True)
+        with open(AUDIT, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception as e:
+        print("audit likhne me dikkat:", e, file=sys.stderr)
+
+
+def audit_tail(n=50):
+    try:
+        with open(AUDIT, "r", encoding="utf-8") as f:
+            lines = f.readlines()[-n:]
+    except FileNotFoundError:
+        return []
+    out = []
+    for ln in lines:
+        try:
+            out.append(json.loads(ln))
+        except Exception:
+            pass
+    return out
+
+
+def run(cmd):
+    started = time.time()
+    try:
+        p = subprocess.run([PC, cmd], capture_output=True, text=True, timeout=TIMEOUT)
+        out = (p.stdout or "") + (("\n[stderr]\n" + p.stderr) if p.stderr else "")
+        code = p.returncode
+    except subprocess.TimeoutExpired:
+        out = "%d minute me khatam nahi hua - band kar diya" % (TIMEOUT // 60)
+        code = 124
+    except FileNotFoundError:
+        out = "pc wrapper nahi mila (%s). zama-pc ka setup.sh chalao." % PC
+        code = 127
+    except Exception as e:
+        out = "chalane me error: %s" % e
+        code = 1
+    ms = int((time.time() - started) * 1000)
+    out = out.strip() or "(koi output nahi)"
+    if len(out) > OUT_CAP:
+        out = out[:OUT_CAP] + "\n... (kaata gaya, %d bytes)" % len(out)
+    return out, code, ms
+
+
+def sync():
+    items = audit_tail(50)
+    if not items:
+        return
+    try:
+        r = req("/api/sync", {"items": items})
+        print("history bheji:", (r or {}).get("added", 0))
+    except Exception as e:
+        print("sync fail:", e, file=sys.stderr)
+
+
+def main():
+    if not URL or not TOKEN:
+        sys.exit("PC_WEB_URL aur PC_DEVICE_TOKEN set karo (site ke Setup panel se)")
+    print("pc-cloud chalu ->", URL)
+    print("pc wrapper:", PC, "| audit:", AUDIT)
+    sync()
+    idle = 0
+    while True:
+        try:
+            r = req("/api/poll?wait=%d" % WAIT, timeout=WAIT + 20)
+        except KeyboardInterrupt:
+            print("\nband kiya")
+            return
+        except Exception as e:
+            idle += 1
+            if idle in (1, 5) or idle % 60 == 0:
+                print("poll fail (%d): %s" % (idle, e), file=sys.stderr)
+            time.sleep(min(3 + idle, 20))
+            continue
+        idle = 0
+        if not r or not r.get("job"):
+            continue
+        job = r["job"]
+        cmd = job.get("cmd", "")
+        jid = job.get("id", "")
+        print(">>", cmd)
+        hit = blocked(cmd)
+        if hit:
+            out, code, ms = "Ye command band hai (safety blocklist).", 126, 0
+        else:
+            out, code, ms = run(cmd)
+        print(out[:400])
+        rec = {"id": jid, "cmd": cmd, "output": out, "code": code, "ms": ms, "at": int(time.time() * 1000)}
+        audit_add(rec)
+        for attempt in range(5):
+            try:
+                req("/api/result", {"id": jid, "output": out, "code": code, "ms": ms})
+                break
+            except Exception as e:
+                print("result bhejne me dikkat (%d): %s" % (attempt + 1, e), file=sys.stderr)
+                time.sleep(2 + attempt * 2)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nband kiya")

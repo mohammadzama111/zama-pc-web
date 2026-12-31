@@ -166,7 +166,7 @@ function publicJob(j) {
   return {
     id: j.id, cmd: j.cmd, status: j.status, output: j.output || '',
     code: j.code === undefined ? null : j.code, ms: j.ms || 0,
-    created: j.created, finished: j.finished || 0
+    created: j.created, finished: j.finished || 0, summary: j.summary || ''
   };
 }
 function sinceJobs(t) {
@@ -282,6 +282,9 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/display/input' && req.method === 'GET') {
       if (!isDevice(req)) return send(res, 401, { error: 'device token galat' });
       lastSeen = now();
+      // display agent hi input poll karta hai - isliye ye poll display ko zinda maanta hai
+      // (warna hash-skip ki wajah se static screen par frame stale ho jata tha)
+      if (disp.on) disp.at = now();
       const q = takeInput();
       if (q) return send(res, 200, { events: q });
       const wait = Math.min(Number(u.searchParams.get('wait') || 15), 25) * 1000;
@@ -381,6 +384,11 @@ const server = http.createServer(async (req, res) => {
         });
         return send(res, 200, { id: job.id, job: publicJob(job) });
       }
+      if (r && r.kind === 'reply') {
+        const job = addJob({ id: id8(), cmd: text, status: 'running', created: now(), output: '' });
+        job.output = r.text; job.code = 0; job.status = 'done'; job.finished = now();
+        return send(res, 200, { id: job.id, job: publicJob(job) });
+      }
       const cmd = r && r.kind === 'pc' ? r.cmd : text;
       const pollerAlive = lastSeen && (now() - lastSeen) < POLLER_ALIVE_MS;
       if (!pollerAlive) return send(res, 409, { error: 'PC offline hai - PC par `python3 pc-cloud.py` chalu karo. Command queue me nahi daali.' });
@@ -430,6 +438,7 @@ const server = http.createServer(async (req, res) => {
       if (out.length > OUT_CAP) out = out.slice(0, OUT_CAP) + '\n... (kaata gaya, ' + String(b.output).length + ' bytes)';
       j.output = out; j.code = (b.code === undefined || b.code === null) ? null : Number(b.code);
       j.ms = Number(b.ms || 0); j.status = 'done'; j.finished = now();
+      try { j.summary = intents.summarize(j.run || j.cmd, out); } catch (e) { j.summary = ''; }
       if (pool) pool.query('INSERT INTO audit (ts, cmd, code, ms, output) VALUES ($1,$2,$3,$4,$5)', [j.finished, j.cmd, j.code, j.ms, out]).catch(() => {});
       return send(res, 200, { ok: true });
     }

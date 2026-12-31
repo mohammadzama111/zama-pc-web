@@ -72,6 +72,16 @@ def apply(ev):
             b = int(ev.get("b") or 1)
             subprocess.run([XDOTOOL, "mousemove", str(x), str(y)], timeout=5, capture_output=True)
             subprocess.run([XDOTOOL, "click", str(b)], timeout=5, capture_output=True)
+        elif t == "down":
+            subprocess.run([XDOTOOL, "mousemove", str(x), str(y)], timeout=5, capture_output=True)
+            subprocess.run([XDOTOOL, "mousedown", str(int(ev.get("b") or 1))], timeout=5, capture_output=True)
+        elif t == "up":
+            subprocess.run([XDOTOOL, "mouseup", str(int(ev.get("b") or 1))], timeout=5, capture_output=True)
+        elif t == "scroll":
+            dy = int(ev.get("dy") or 0)
+            btn = "4" if dy > 0 else "5"
+            for _ in range(min(10, max(1, abs(dy)))):
+                subprocess.run([XDOTOOL, "click", btn], timeout=5, capture_output=True)
         elif t == "key":
             k = ev.get("k") or ""
             if k:

@@ -132,6 +132,21 @@ const THANKS_RE = /^(thanks?|thank you|shukriya|dhanyavad|bye|good\s*bye|alvida|
 
 // Roman Hindi sawaal -> kaunsi command chale
 const QMAP = [
+  { re: /\b(aaj ki tareekh|kya date|date kya|tareekh kya)\b/i, cmd: 'date' },
+  { re: /\b(kitna baja|time kya|samay kya)\b/i, cmd: 'date "+%H:%M %d-%m-%Y"' },
+  { re: /\b(home me kya|kaunsi files|meri files|folder me kya)\b/i, cmd: 'ls -la ~ | head -20' },
+  { re: /\b(sabse badi file|badi files)\b/i, cmd: 'du -ah ~ 2>/dev/null | sort -rh | head -10' },
+  { re: /\b(kernel|linux version)\b/i, cmd: 'uname -sr' },
+  { re: /\b(hostname|computer ka naam)\b/i, cmd: 'hostname' },
+  { re: /\b(mera ip|ip kya|ip address)\b/i, cmd: 'hostname -I' },
+  { re: /\b(internet|net chal raha|online hu)\b/i, cmd: 'ping -c 2 -W 2 1.1.1.1' },
+  { re: /\b(python ka version|python version)\b/i, cmd: 'python3 --version' },
+  { re: /\b(node ka version|node version)\b/i, cmd: 'node --version' },
+  { re: /\b(git ka version|git version)\b/i, cmd: 'git --version' },
+  { re: /\b(ffmpeg ka version|ffmpeg version)\b/i, cmd: 'ffmpeg -version | head -1' },
+  { re: /\b(kaun logged|kaun login|users kaun)\b/i, cmd: 'who' },
+  { re: /\b(kaunsi service|services chal|service list)\b/i, cmd: 'systemctl list-units --type=service --state=running 2>/dev/null | head -15' },
+  { re: /\b(docker chal|docker me kya)\b/i, cmd: 'docker ps 2>&1 | head -10' },
   { re: /\b(process|processes|kya chal raha|kaun chal raha)\b/i, cmd: 'ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -12' },
   { re: /\b(disk|jagah|space|storage|hard disk)\b/i, cmd: 'df -h /' },
   { re: /\b(memory|ram|mem)\b/i, cmd: 'free -h' },
@@ -150,14 +165,25 @@ function looksLikeShell(raw) {
 function route(text) {
   const raw = String(text || '').trim();
   if (!raw) return { kind: 'reply', text: 'Kuch likho.' };
-  if (/^(\/|\$)/.test(raw)) return { kind: 'pc', cmd: raw.replace(/^(\/|\$)\s*/, '') };
-  if (looksLikeShell(raw)) return { kind: 'pc', cmd: raw };
+  // "/" ka matlab: user jaan boojh kar command de raha hai. Slash server par hi rehta hai,
+  // PC side use hata kar bina guard ke chala deta hai.
+  if (/^(\/|\$)/.test(raw)) return { kind: 'pc', cmd: raw, forced: true };
   if (GREET_RE.test(raw)) return { kind: 'reply', text: 'Salam! Main Zama PC hun. Kya karna hai? PC ki haalat poochho ("disk kitni bachi hai", "kaunsa process chalu hai"), ya seedha command "/df -h" likho.' };
   if (THANKS_RE.test(raw)) return { kind: 'reply', text: 'Theek hai. Kuch aur chahiye to batao.' };
+  // Roman Hindi sawaal pehle - warna "python ka version" jaisa sawaal shell command ban jata hai
   for (const q of QMAP) if (q.re.test(raw)) return { kind: 'pc', cmd: q.cmd, asked: raw };
+  if (looksLikeShell(raw)) return { kind: 'pc', cmd: raw };
   let act = null;
   for (const r of RULES) if (r.re.test(raw)) { act = r.act; break; }
-  if (act) return { kind: 'intent', act, text: raw, work: findWork(raw) };
+  if (act) {
+    const work = findWork(raw);
+    if (!work && (act === 'status' || act === 'deploy')) {
+      return { kind: 'reply', text: act === 'status'
+        ? 'Kis kaam ka status? Naam likho - jaise "game ka status", "library ka status". Ya PC ki haalat poochho: "disk kitni bachi hai".'
+        : 'Kaunsa kaam deploy karna hai? Naam likho.' };
+    }
+    return { kind: 'intent', act, text: raw, work };
+  }
   return { kind: 'reply', text: 'Ye maine sawaal samjha, command nahi. PC par command chalane ke liye "/" se shuru karo (jaise /df -h). Kisi kaam ka haal poochhna ho to "zama os ka status" jaisa likho.' };
 }
 
@@ -198,6 +224,22 @@ function summarize(cmd, out) {
   if (/^uptime\b/.test(t)) return 'PC chalu hai: ' + lines[0].replace(/\s+/g, ' ').trim();
   if (/^(whoami|hostname)\b/.test(t)) return 'User: ' + lines[0].trim();
   if (/dpkg-query/.test(t)) return 'PC me ' + (lines[0].trim() || '?') + ' packages install hain.';
+  if (/^date\b/.test(t)) return 'Abhi: ' + lines[0].trim();
+  if (/^ls\b/.test(t)) {
+    const names = lines.filter(l => !/^total /.test(l)).map(l => l.trim().split(/\s+/).slice(-1)[0]).filter(n => n && n !== '.' && n !== '..');
+    return names.length + ' cheezein hain: ' + names.slice(0, 10).join(', ') + (names.length > 10 ? ' ...' : '') + '.';
+  }
+  if (/^ping\b/.test(t)) {
+    const ok = /0% packet loss|1 received|2 received|3 received/.test(o);
+    return ok ? 'Internet chal raha hai (ping chala).' : 'Internet nahi chal raha (ping fail).';
+  }
+  if (/^uname\b/.test(t)) return 'System: ' + lines[0].trim();
+  if (/^hostname\b/.test(t)) return 'Computer ka naam: ' + lines[0].trim();
+  if (/--version|-version/.test(t)) return lines[0].trim();
+  if (/^who\b/.test(t)) return lines.length ? lines.length + ' user logged in: ' + lines.map(l => l.split(/\s+/)[0]).join(', ') : 'Koi logged in nahi.';
+  if (/^du\b/.test(t)) return 'Sabse badi cheezein (top 10) neeche detail me.';
+  if (/^systemctl\b/.test(t)) return (lines.length - 1) + ' services chal rahi hain (detail neeche).';
+  if (/^docker\b/.test(t)) return lines.length > 1 ? 'Docker me ' + (lines.length - 1) + ' container dikh rahe hain.' : 'Docker me koi container nahi chal raha.';
   return '';
 }
 

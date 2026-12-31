@@ -188,6 +188,7 @@ function sourceFiles(app) {
 
 // standalone single-file app (offline, data in browser)
 function offlineHtml(app) {
+  if (!APP_JS || !TPL_JS) loadAssets();
   const c = app.config || {};
   const accent = /^#[0-9a-f]{3,8}$/i.test(String(c.accent || '')) ? c.accent : '#4f7cff';
   const cfg = JSON.stringify({ slug: app.slug, name: app.name, template: app.template, accent, tagline: c.tagline || '', icon: c.icon || '📱', dark: c.dark !== false, offline: true }).replace(/</g, '\\u003c');
@@ -356,4 +357,4 @@ async function seedApp(slug, template, cfg) {
   }
 }
 
-module.exports = { TEMPLATES, init, make };
+module.exports = { TEMPLATES, init, make, sourceFiles, appPage, zip };

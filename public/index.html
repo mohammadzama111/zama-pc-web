@@ -748,7 +748,7 @@ a{color:var(--accent);text-decoration:none}
       ['pc', 'Kaam: street-empire\nSite: chal rahi hai (200) - https://zamaos.vercel.app\nRepo: aakhri commit 4f2a1c9 - "fix touch controls" (3 ghante pehle)', '00:12 · exit 0'],
       ['me', 'kaunsi site down hai', '00:13'],
       ['pc', 'UP   zama-os  https://zamaos.vercel.app\nUP   zama-pc-web  https://zama-pc-web.onrender.com\nDOWN direct-dl  https://zama-direct-dl.onrender.com (code 0)', '00:13 · exit 0'],
-      ['sys', 'PC offline hai - PC par `python3 pc-cloud.py` chalu karo. Command queue me nahi daali.', ''],
+      ['sys', 'Demo preview - ye sample messages hain. Asli PC ka status upar pill me live dikhta hai.', ''],
       ['me', '/df -h', '00:14'],
       ['pc', 'Filesystem      Size  Used Avail Use% Mounted on\n/dev/nvme0n1p2  476G  182G  270G  41% /\n/dev/nvme0n1p1  511M  6.1M  505M   2% /boot/efi', '00:14 · exit 0']
     ].forEach(function(r){
@@ -759,13 +759,14 @@ a{color:var(--accent);text-decoration:none}
       el.querySelector('.meta').textContent = r[2];
       log.appendChild(el);
     });
-    $('chatEmpty').classList.add('hide');
+    var ce = $('chatEmpty'); if (ce) ce.classList.add('hide');
     log.scrollTop = log.scrollHeight;
-    $('pcDot').className = 'dot on';
-    $('pcText').textContent = 'PC online';
     state.view = 'chat'; setView('chat');
-    $('pcDot').className = 'dot on';
-    $('pcText').textContent = 'PC online';
+    /* pill me asli PC status - demo sirf chat sample dikhata hai, status jhooth nahi */
+    fetch('/api/state', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
+      $('pcDot').className = 'dot' + (d.online ? ' on' : ' warn');
+      $('pcText').textContent = d.online ? 'PC online' : 'PC offline';
+    }).catch(function(){ $('pcDot').className = 'dot warn'; $('pcText').textContent = 'server se nahi juda'; });
     $('chatForm').onsubmit = function(e){ e.preventDefault(); toast('Demo mode - koi command nahi chalti'); };
     $('go').onclick = function(){ toast('Demo mode'); };
     $('logoutBtn').textContent = 'Demo';

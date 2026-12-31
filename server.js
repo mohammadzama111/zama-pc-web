@@ -283,7 +283,11 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         authed,
         needsSetup,
-        online: lastSeen && (now() - lastSeen) < POLLER_ALIVE_MS ? true : false,
+        pc: !!(lastSeen && (now() - lastSeen) < POLLER_ALIVE_MS),
+        display: !!(disp.on && (now() - disp.at) < DISP_ALIVE_MS),
+        // "online" ka matlab: poller bhi zinda aur display agent bhi frame bhej raha ho.
+        // Sirf poller zinda hone par "PC online" dikhana Mohd ko dhoka deta tha.
+        online: !!(lastSeen && (now() - lastSeen) < POLLER_ALIVE_MS) && !!(disp.on && (now() - disp.at) < DISP_ALIVE_MS),
         lastSeen,
         db: !!pool,
         sys: authed ? (sysInfo && (now() - sysInfo.at) < 30000 ? sysInfo : null) : null,
@@ -352,8 +356,9 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/display/input' && req.method === 'POST') {
       if (!isUser(req)) return send(res, 401, { error: 'login karo' });
       const b = await body(req);
-      const ev = { t: String(b.t || ''), x: Number(b.x || 0), y: Number(b.y || 0), b: Number(b.b || 1), k: String(b.k || ''), s: String(b.s || '') };
-      if (!['move', 'click', 'key', 'text'].includes(ev.t)) return send(res, 400, { error: 'event galat' });
+      const ev = { t: String(b.t || ''), x: Number(b.x || 0), y: Number(b.y || 0), b: Number(b.b || 1),
+        k: String(b.k || ''), s: String(b.s || ''), dy: Number(b.dy || 0) };
+      if (!['move', 'click', 'down', 'up', 'scroll', 'key', 'text'].includes(ev.t)) return send(res, 400, { error: 'event galat' });
       inputQueue.push(ev);
       if (inputQueue.length > 200) inputQueue = inputQueue.slice(-200);
       const w = inputWaiters; inputWaiters = [];

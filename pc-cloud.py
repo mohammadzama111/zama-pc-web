@@ -279,7 +279,10 @@ def main():
         cmd = job.get("cmd", "")
         jid = job.get("id", "")
         print(">>", cmd)
-        if looks_natural(cmd):
+        forced = cmd.strip().startswith("/")
+        if forced:
+            cmd = cmd.strip()[1:].strip()
+        if not forced and looks_natural(cmd):
             # insaan ka sawaal shell me nahi chalega - seedha jawab
             msg = ("Ye command nahi lagti - koi kaam nahi chalaya.\n"
                    "Sawaal poochhna ho to seedha likho. Command chahiye to '/' se shuru karo, jaise /ls -la ya /df -h")

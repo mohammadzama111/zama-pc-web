@@ -165,9 +165,14 @@ function looksLikeShell(raw) {
 function route(text) {
   const raw = String(text || '').trim();
   if (!raw) return { kind: 'reply', text: 'Kuch likho.' };
-  // "/" ka matlab: user jaan boojh kar command de raha hai. Slash server par hi rehta hai,
-  // PC side use hata kar bina guard ke chala deta hai.
-  if (/^(\/|\$)/.test(raw)) return { kind: 'pc', cmd: raw, forced: true };
+  // "/" ka matlab: user jaan boojh kar command de raha hai.
+  // 1) pehle Roman Hindi mapping, 2) phir command list, 3) warna saaf jawab.
+  if (/^(\/|\$)/.test(raw)) {
+    const body = raw.replace(/^(\/|\$)\s*/, '').trim();
+    for (const q of QMAP) if (q.re.test(body)) return { kind: 'pc', cmd: q.cmd, asked: body };
+    if (looksLikeShell(body)) return { kind: 'pc', cmd: body, forced: true };
+    return { kind: 'reply', text: 'Maine ye samjha: "' + body + '".\nIske liye mere paas command nahi hai - pehla lafz meri list me nahi hai.\nList se koi command chuno: ls, df -h, ps, free -h, cat, python3, git, ffmpeg, apt... ya batao kaunsa command chalana hai.' };
+  }
   if (GREET_RE.test(raw)) return { kind: 'reply', text: 'Salam! Main Zama PC hun. Kya karna hai? PC ki haalat poochho ("disk kitni bachi hai", "kaunsa process chalu hai"), ya seedha command "/df -h" likho.' };
   if (THANKS_RE.test(raw)) return { kind: 'reply', text: 'Theek hai. Kuch aur chahiye to batao.' };
   // Roman Hindi sawaal pehle - warna "python ka version" jaisa sawaal shell command ban jata hai

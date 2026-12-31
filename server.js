@@ -220,7 +220,12 @@ const server = http.createServer(async (req, res) => {
     if ((await builderHandle(req, res, p, u)) !== false) return;
 
     if (p === '/api/setup' && req.method === 'POST') {
-      const cur = await getHash();
+      // DB na juda ho to password set karne mat do - warna password memory me chala jayega
+      // aur agle deploy par gum ho jayega (yahi ek baar hua hai).
+      if (!pool) return send(res, 503, { error: 'database se connection nahi - password abhi set nahi hoga. Data safe hai, thodi der baad try karo.' });
+      let cur = '';
+      try { cur = await getHash(); }
+      catch (e) { return send(res, 503, { error: 'database se connection nahi - password abhi set nahi hoga. (' + String(e.message || e).slice(0, 60) + ')' }); }
       if (cur) return send(res, 409, { error: 'password pehle se set hai' });
       const b = await body(req);
       const pass = String(b.pass || '');
@@ -280,6 +285,7 @@ const server = http.createServer(async (req, res) => {
         needsSetup,
         online: lastSeen && (now() - lastSeen) < POLLER_ALIVE_MS ? true : false,
         lastSeen,
+        db: !!pool,
         sys: authed ? (sysInfo && (now() - sysInfo.at) < 30000 ? sysInfo : null) : null,
         jobs: authed ? sinceJobs(Number(u.searchParams.get('since') || 0)) : []
       });

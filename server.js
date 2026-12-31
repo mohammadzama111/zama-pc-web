@@ -7,7 +7,11 @@ const fs = require('fs');
 const path = require('path');
 
 const PORT = process.env.PORT || 8080;
-const APP_PASS = (process.env.APP_PASS || '').trim();
+const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
+let pool = null;
+try {
+  if (DATABASE_URL) { const { Pool } = require('pg'); pool = new Pool({ connectionString: DATABASE_URL, ssl: { rejectUnauthorized: false }, max: 3 }); }
+} catch (e) { console.error('pg load fail', e.message); }
 const SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const DEVICE_TOKEN = (process.env.DEVICE_TOKEN || '').trim() || crypto.randomBytes(24).toString('hex');
 const SESSION_DAYS = 30;
@@ -15,7 +19,8 @@ const OUT_CAP = 8192;
 const MAX_JOBS = 300;
 const POLLER_ALIVE_MS = 45000;
 
-if (!APP_PASS) { console.error('APP_PASS env set karo'); process.exit(1); }
+// password DB me (scrypt hash). DB na ho to memory me (sirf local test).
+let memHash = '';
 
 const jobs = new Map();      // id -> job
 const order = [];            // ids, purane pehle
@@ -25,6 +30,31 @@ const loginTries = new Map();
 
 function now() { return Date.now(); }
 function id8() { return crypto.randomBytes(9).toString('hex'); }
+function hashPass(pass) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const h = crypto.scryptSync(String(pass), salt, 64).toString('hex');
+  return salt + ':' + h;
+}
+function verifyPass(pass, stored) {
+  if (!stored || stored.indexOf(':') < 0) return false;
+  const [salt, h] = stored.split(':');
+  const got = crypto.scryptSync(String(pass), salt, 64).toString('hex');
+  return eq(got, h);
+}
+async function getHash() {
+  if (!pool) return memHash;
+  const r = await pool.query('SELECT pass FROM auth WHERE id = 1');
+  return r.rows.length ? r.rows[0].pass : '';
+}
+async function setHash(v) {
+  if (!pool) { memHash = v; return; }
+  await pool.query('INSERT INTO auth (id, pass, updated_at) VALUES (1, $1, $2) ON CONFLICT (id) DO UPDATE SET pass = $1, updated_at = $2', [v, Date.now()]);
+}
+async function ensureSchema() {
+  if (!pool) return;
+  await pool.query('CREATE TABLE IF NOT EXISTS auth (id INT PRIMARY KEY, pass TEXT NOT NULL, updated_at BIGINT NOT NULL)');
+  await pool.query('CREATE TABLE IF NOT EXISTS audit (id BIGSERIAL PRIMARY KEY, ts BIGINT NOT NULL, cmd TEXT, code INT, ms INT, output TEXT)');
+}
 function eq(a, b) {
   const A = Buffer.from(String(a)), B = Buffer.from(String(b));
   return A.length === B.length && crypto.timingSafeEqual(A, B);
@@ -138,6 +168,28 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p === '/api/health') { return send(res, 200, { ok: true, up: Math.round(process.uptime()) }); }
 
+    if (p === '/api/setup' && req.method === 'POST') {
+      const cur = await getHash();
+      if (cur) return send(res, 409, { error: 'password pehle se set hai' });
+      const b = await body(req);
+      const pass = String(b.pass || '');
+      if (pass.length < 6) return send(res, 400, { error: 'kam se kam 6 character' });
+      await setHash(hashPass(pass));
+      const exp = now() + SESSION_DAYS * 86400000;
+      return send(res, 200, { ok: true }, { 'set-cookie': 'zama=' + encodeURIComponent(sign(exp)) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + (SESSION_DAYS * 86400) + '; Secure' });
+    }
+
+    if (p === '/api/change' && req.method === 'POST') {
+      if (!isUser(req)) return send(res, 401, { error: 'login karo' });
+      const b = await body(req);
+      const cur = await getHash();
+      if (!verifyPass(String(b.old || ''), cur)) return send(res, 403, { error: 'purana password galat' });
+      const np = String(b.new || '');
+      if (np.length < 6) return send(res, 400, { error: 'kam se kam 6 character' });
+      await setHash(hashPass(np));
+      return send(res, 200, { ok: true });
+    }
+
     if (p === '/api/login' && req.method === 'POST') {
       const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
       const t = loginTries.get(ip) || { n: 0, ts: now() };
@@ -145,7 +197,9 @@ const server = http.createServer(async (req, res) => {
       t.n++; loginTries.set(ip, t);
       if (t.n > 8) return send(res, 429, { error: 'bahut zyada koshish, 1 minute baad' });
       const b = await body(req);
-      if (!eq((b.pass || '').trim(), APP_PASS)) return send(res, 401, { error: 'galat passphrase' });
+      const cur = await getHash();
+      if (!cur) return send(res, 409, { error: 'pehle password banao' });
+      if (!verifyPass(String(b.pass || ''), cur)) return send(res, 401, { error: 'galat password' });
       const exp = now() + SESSION_DAYS * 86400000;
       return send(res, 200, { ok: true }, { 'set-cookie': 'zama=' + encodeURIComponent(sign(exp)) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + (SESSION_DAYS * 86400) + '; Secure' });
     }
@@ -156,15 +210,17 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/state' && req.method === 'GET') {
       const authed = isUser(req);
+      const needsSetup = !(await getHash());
       return send(res, 200, {
         authed,
+        needsSetup,
         online: lastSeen && (now() - lastSeen) < POLLER_ALIVE_MS ? true : false,
         lastSeen,
         jobs: authed ? sinceJobs(Number(u.searchParams.get('since') || 0)) : []
       });
     }
 
-    if (p === '/api/setup' && req.method === 'GET') {
+    if (p === '/api/device' && req.method === 'GET') {
       if (!isUser(req)) return send(res, 401, { error: 'login karo' });
       return send(res, 200, { deviceToken: DEVICE_TOKEN });
     }
@@ -219,6 +275,7 @@ const server = http.createServer(async (req, res) => {
       if (out.length > OUT_CAP) out = out.slice(0, OUT_CAP) + '\n... (kaata gaya, ' + String(b.output).length + ' bytes)';
       j.output = out; j.code = (b.code === undefined || b.code === null) ? null : Number(b.code);
       j.ms = Number(b.ms || 0); j.status = 'done'; j.finished = now();
+      if (pool) pool.query('INSERT INTO audit (ts, cmd, code, ms, output) VALUES ($1,$2,$3,$4,$5)', [j.finished, j.cmd, j.code, j.ms, out]).catch(() => {});
       return send(res, 200, { ok: true });
     }
 
@@ -248,4 +305,6 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log('zama-pc-web on ' + PORT));
+ensureSchema().then(() => {
+  server.listen(PORT, () => console.log('zama-pc-web on ' + PORT + (pool ? ' (postgres)' : ' (memory - no DATABASE_URL)')));
+}).catch(e => { console.error('db setup fail:', e.message); process.exit(1); });

@@ -145,12 +145,88 @@ def sync():
         print("sync fail:", e, file=sys.stderr)
 
 
+
+def sysinfo():
+    """PC ke asli numbers - kuch bhi bana hua nahi."""
+    import os
+    out = {}
+    try:
+        cores = 0
+        with open("/proc/cpuinfo") as f:
+            cores = sum(1 for line in f if line.startswith("processor"))
+        out["cores"] = cores
+    except Exception:
+        out["cores"] = os.cpu_count() or 0
+    try:
+        with open("/proc/loadavg") as f:
+            out["load"] = float(f.read().split()[0])
+    except Exception:
+        out["load"] = 0.0
+    try:
+        with open("/proc/meminfo") as f:
+            m = {}
+            for line in f:
+                k, v = line.split(":", 1)
+                m[k] = int(v.strip().split()[0])
+        out["ramTotal"] = m.get("MemTotal", 0)
+        out["ramUsed"] = m.get("MemTotal", 0) - m.get("MemAvailable", m.get("MemFree", 0))
+    except Exception:
+        out["ramTotal"] = out["ramUsed"] = 0
+    try:
+        st = os.statvfs("/")
+        out["diskTotal"] = st.f_blocks * st.f_frsize
+        out["diskUsed"] = (st.f_blocks - st.f_bfree) * st.f_frsize
+    except Exception:
+        out["diskTotal"] = out["diskUsed"] = 0
+    try:
+        with open("/proc/uptime") as f:
+            out["uptime"] = int(float(f.read().split()[0]))
+    except Exception:
+        out["uptime"] = 0
+    try:
+        out["kernel"] = os.uname().release
+    except Exception:
+        out["kernel"] = ""
+    out["cpu"] = round(min(100.0, (out.get("load") or 0) * 100.0 / max(1, out.get("cores") or 1)), 1)
+    return out
+
+
+SW_LIST = ["python3", "node", "npm", "java", "gcc", "g++", "git", "ffmpeg", "libreoffice",
+           "nmap", "aircrack-ng", "sqlmap", "hydra", "curl", "wget", "convert", "sqlite3",
+           "godot", "blender", "krita"]
+
+
+def swcheck():
+    """Kaun sa software asli me laga hai - command -v se, jhooth nahi."""
+    import shutil
+    out = {}
+    for name in SW_LIST:
+        out[name] = bool(shutil.which(name))
+    return out
+
+
+def sys_loop():
+    import threading
+    while True:
+        try:
+            payload = sysinfo()
+            payload["sw"] = swcheck()
+            req("/api/sys", payload, timeout=10)
+        except Exception:
+            pass
+        time.sleep(5)
+
 def main():
     if not URL or not TOKEN:
         sys.exit("PC_WEB_URL aur PC_DEVICE_TOKEN set karo (site ke Setup panel se)")
     print("pc-cloud chalu ->", URL)
     print("pc wrapper:", PC, "| audit:", AUDIT)
     sync()
+    try:
+        import threading
+        threading.Thread(target=sys_loop, daemon=True).start()
+    except Exception as e:
+        print("sys thread nahi chala:", e, file=sys.stderr)
     idle = 0
     while True:
         try:

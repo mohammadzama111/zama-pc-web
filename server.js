@@ -7,7 +7,15 @@ const fs = require('fs');
 const path = require('path');
 
 const PORT = process.env.PORT || 8080;
-const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
+function readDbUrl() {
+  const env = (process.env.DATABASE_URL || '').trim();
+  if (env) return env;
+  for (const f of ['/etc/secrets/DATABASE_URL', './DATABASE_URL']) {
+    try { const t = fs.readFileSync(f, 'utf8').trim(); if (t) return t; } catch (e) {}
+  }
+  return '';
+}
+const DATABASE_URL = readDbUrl();
 let pool = null;
 try {
   if (DATABASE_URL) { const { Pool } = require('pg'); pool = new Pool({ connectionString: DATABASE_URL, ssl: { rejectUnauthorized: false }, max: 3 }); }

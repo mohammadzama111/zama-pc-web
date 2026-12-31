@@ -63,6 +63,7 @@
   <span class="grow"></span>
   <span class="chip" id="status">PC offline</span>
   <button id="setupBtn" class="hide" title="Setup">Setup</button>
+  <button id="chgBtn" class="hide" title="Password badlo">Password</button>
   <button id="out" class="hide" title="Logout">Logout</button>
 </header>
 
@@ -73,6 +74,17 @@
   <button id="send" type="submit">Bhejo</button>
 </form>
 
+<div class="center hide" id="firstrun">
+  <div class="card">
+    <h2>Apna password banao</h2>
+    <p>Pehli baar. Jo password tumhe yaad rahe - sirf tum jaante ho. Hum sirf uska hash rakhte hain.</p>
+    <input id="newpass" type="password" placeholder="naya password (6+ character)" autocomplete="new-password">
+    <input id="newpass2" type="password" placeholder="wahi password dobara" autocomplete="new-password">
+    <button id="setpass">Set karo</button>
+    <div class="err" id="frErr"></div>
+  </div>
+</div>
+
 <div class="center" id="login">
   <div class="card">
     <h2>Zama PC</h2>
@@ -80,6 +92,18 @@
     <input id="pass" type="password" placeholder="passphrase" autocomplete="current-password">
     <button id="go">Kholo</button>
     <div class="err" id="loginErr"></div>
+  </div>
+</div>
+
+<div class="setup hide" id="chgBox">
+  <div class="card">
+    <h2>Password badlo</h2>
+    <p>Purana password, phir naya.</p>
+    <input id="oldpass" type="password" placeholder="purana password" autocomplete="current-password">
+    <input id="npass" type="password" placeholder="naya password (6+)" autocomplete="new-password">
+    <button id="doChg">Badal do</button>
+    <div class="err" id="chgErr"></div>
+    <button id="closeChg" style="margin-top:10px">Band karo</button>
   </div>
 </div>
 
@@ -134,12 +158,14 @@
     known[job.id] = { status: job.status, output: job.output, el: el };
   }
 
-  function show(authedNow){
+  function show(authedNow, needsSetup){
     authed = authedNow;
-    $('login').classList.toggle('hide', authedNow);
+    $('firstrun').classList.toggle('hide', !needsSetup || authedNow);
+    $('login').classList.toggle('hide', authedNow || !!needsSetup);
     $('f').classList.toggle('hide', !authedNow);
     $('out').classList.toggle('hide', !authedNow);
     $('setupBtn').classList.toggle('hide', !authedNow);
+    $('chgBtn').classList.toggle('hide', !authedNow);
     if (authedNow && !timer) tick();
   }
 
@@ -147,7 +173,7 @@
     fetch('/api/state?since=' + last, {credentials:'same-origin'})
       .then(function(r){ return r.json(); })
       .then(function(d){
-        show(d.authed);
+        show(d.authed, d.needsSetup);
         $('dot').classList.toggle('on', !!d.online);
         $('status').textContent = d.online ? 'PC online' : 'PC offline';
         (d.jobs || []).forEach(function(j){ render(j); if (j.created > last) last = j.created; });
@@ -191,7 +217,7 @@
     fetch('/api/logout', {method:'POST', credentials:'same-origin'}).then(function(){ location.reload(); });
   };
   $('setupBtn').onclick = function(){
-    fetch('/api/setup', {credentials:'same-origin'})
+    fetch('/api/device', {credentials:'same-origin'})
       .then(function(r){ return r.json(); })
       .then(function(d){
         var base = location.origin;
@@ -202,9 +228,39 @@
   };
   $('closeSetup').onclick = function(){ $('setupBox').classList.add('hide'); };
 
+  $('setpass').onclick = function(){
+    var a = $('newpass').value, b = $('newpass2').value;
+    $('frErr').textContent = '';
+    if (a.length < 6) { $('frErr').textContent = 'kam se kam 6 character'; return; }
+    if (a !== b) { $('frErr').textContent = 'dono password alag hain'; return; }
+    $('setpass').disabled = true;
+    fetch('/api/setup', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({pass: a})})
+      .then(function(r){ return r.json().then(function(j){ return {s:r.status, j:j}; }); })
+      .then(function(o){
+        $('setpass').disabled = false;
+        if (o.s === 200) { $('newpass').value=''; $('newpass2').value=''; show(true, false); }
+        else $('frErr').textContent = o.j.error || 'nahi hua';
+      })
+      .catch(function(){ $('setpass').disabled = false; $('frErr').textContent = 'server se nahi juda'; });
+  };
+  $('chgBtn').onclick = function(){ $('chgBox').classList.remove('hide'); };
+  $('closeChg').onclick = function(){ $('chgBox').classList.add('hide'); };
+  $('doChg').onclick = function(){
+    $('chgErr').textContent = '';
+    var o = $('oldpass').value, n = $('npass').value;
+    if (n.length < 6) { $('chgErr').textContent = 'naya password 6+ chahiye'; return; }
+    fetch('/api/change', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({old:o, new:n})})
+      .then(function(r){ return r.json().then(function(j){ return {s:r.status, j:j}; }); })
+      .then(function(x){
+        if (x.s === 200) { $('oldpass').value=''; $('npass').value=''; $('chgBox').classList.add('hide'); alert('Password badal gaya'); }
+        else $('chgErr').textContent = x.j.error || 'nahi hua';
+      })
+      .catch(function(){ $('chgErr').textContent = 'server se nahi juda'; });
+  };
+
   fetch('/api/state', {credentials:'same-origin'})
     .then(function(r){ return r.json(); })
-    .then(function(d){ show(d.authed); })
+    .then(function(d){ show(d.authed, d.needsSetup); })
     .catch(function(){});
 })();
 </script>

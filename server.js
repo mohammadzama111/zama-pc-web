@@ -5,6 +5,7 @@ const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const intents = require('./intents');
 
 const PORT = process.env.PORT || 8080;
 function readDbUrl() {
@@ -142,6 +143,7 @@ function takeNext() {
     const j = jobs.get(i);
     if (j && j.status === 'queued') {
       j.status = 'running'; j.started = now();
+      if (j.run) j.pcCmd = j.run;
       return j;
     }
   }
@@ -236,10 +238,22 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/say' && req.method === 'POST') {
       if (!isUser(req)) return send(res, 401, { error: 'login karo' });
       const b = await body(req);
-      const cmd = String(b.text || '').trim();
-      if (!cmd) return send(res, 400, { error: 'khaali command' });
-      if (cmd.length > 2000) return send(res, 400, { error: 'command bahut lambi' });
-      const job = addJob({ id: id8(), cmd, status: 'queued', created: now(), output: '' });
+      const text = String(b.text || '').trim();
+      if (!text) return send(res, 400, { error: 'khaali command' });
+      if (text.length > 2000) return send(res, 400, { error: 'command bahut lambi' });
+      const r = intents.route(text);
+      if (r && r.kind === 'intent') {
+        const job = addJob({ id: id8(), cmd: text, status: 'running', created: now(), output: '' });
+        intents.run(r).then(txt => {
+          job.output = String(txt).slice(0, OUT_CAP); job.code = 0; job.status = 'done'; job.finished = now();
+        }).catch(e => {
+          job.output = 'intent fail: ' + String(e && e.message || e); job.code = 1; job.status = 'done'; job.finished = now();
+        });
+        return send(res, 200, { id: job.id, job: publicJob(job) });
+      }
+      const cmd = r && r.kind === 'pc' ? r.cmd : text;
+      const job = addJob({ id: id8(), cmd: text, status: 'queued', created: now(), output: '' });
+      job.run = cmd;
       wakeWaiters();
       return send(res, 200, { id: job.id, job: publicJob(job) });
     }
@@ -249,7 +263,7 @@ const server = http.createServer(async (req, res) => {
       if (!isDevice(req)) return send(res, 401, { error: 'device token galat' });
       lastSeen = now();
       const j = takeNext();
-      if (j) return send(res, 200, { job: { id: j.id, cmd: j.cmd } });
+      if (j) return send(res, 200, { job: { id: j.id, cmd: j.pcCmd || j.cmd } });
       const wait = Math.min(Number(u.searchParams.get('wait') || 25), 30) * 1000;
       let done = false;
       const timer = setTimeout(() => {
@@ -262,7 +276,7 @@ const server = http.createServer(async (req, res) => {
         if (done) return;
         done = true; clearTimeout(timer);
         lastSeen = now();
-        send(res, 200, { job: { id: job.id, cmd: job.cmd } });
+        send(res, 200, { job: { id: job.id, cmd: job.pcCmd || job.cmd } });
       };
       waiters.push(onJob);
       req.on('close', () => {

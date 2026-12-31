@@ -125,14 +125,76 @@ const RULES = [
   { re: /\b(video|vlog)\b.*\b(lagi|aayi|hai kya|aaj)\b|\baaj ka video\b/i, act: 'video' }
 ];
 
-// returns {kind:'reply', text} or {kind:'pc', cmd}
+const SHELL_CMDS = ['ls','ll','la','df','du','ps','top','htop','free','uptime','whoami','id','pwd','uname','cat','head','tail','less','cd','echo','grep','rg','find','locate','mkdir','rmdir','rm','cp','mv','touch','chmod','chown','ln','tar','gzip','unzip','zip','systemctl','service','journalctl','dmesg','apt','apt-get','dpkg','snap','pip','pip3','npm','npx','node','python','python3','git','curl','wget','ping','ip','ss','netstat','nmap','docker','podman','kill','pkill','killall','psql','sqlite3','ffmpeg','tmux','screen','crontab','reboot','shutdown','lsblk','mount','lsof','stat','wc','sort','uniq','awk','sed','xrandr','xdotool','openbox','tint2','xterm','code','libreoffice'];
+
+const GREET_RE = /^(hi+|hii+|hello+|hey+|hlo|helo|salam+|assalam[ou]?\s*alaikum|namaste|namaskar|good\s*(morning|afternoon|evening|night)|yo|sup)\b/i;
+const THANKS_RE = /^(thanks?|thank you|shukriya|dhanyavad|bye|good\s*bye|alvida|chalta hu|milte hain)\b/i;
+
+// Roman Hindi sawaal -> kaunsi command chale
+const QMAP = [
+  { re: /\b(process|processes|kya chal raha|kaun chal raha)\b/i, cmd: 'ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -12' },
+  { re: /\b(disk|jagah|space|storage|hard disk)\b/i, cmd: 'df -h /' },
+  { re: /\b(memory|ram|mem)\b/i, cmd: 'free -h' },
+  { re: /\b(port|ports|khula hai kya)\b/i, cmd: 'ss -tulpn' },
+  { re: /\b(uptime|kitni der se chalu)\b/i, cmd: 'uptime' },
+  { re: /\b(cpu)\b/i, cmd: 'top -bn1 | head -12' }
+];
+
+function looksLikeShell(raw) {
+  const first = raw.split(/\s+/)[0].toLowerCase().replace(/^.*\//, '');
+  return SHELL_CMDS.indexOf(first) >= 0;
+}
+
+// returns {kind:'pc', cmd} | {kind:'intent', ...} | {kind:'reply', text}
 function route(text) {
-  const raw = text.trim();
-  if (/^(\/|pc\s|run\s|\$)/i.test(raw)) return { kind: 'pc', cmd: raw.replace(/^(\/|pc\s+|run\s+|\$)/i, '') };
+  const raw = String(text || '').trim();
+  if (!raw) return { kind: 'reply', text: 'Kuch likho.' };
+  if (/^(\/|\$)/.test(raw)) return { kind: 'pc', cmd: raw.replace(/^(\/|\$)\s*/, '') };
+  if (looksLikeShell(raw)) return { kind: 'pc', cmd: raw };
+  if (GREET_RE.test(raw)) return { kind: 'reply', text: 'Salam! Main Zama PC hun. Kya karna hai? PC ki haalat poochho ("disk kitni bachi hai", "kaunsa process chalu hai"), ya seedha command "/df -h" likho.' };
+  if (THANKS_RE.test(raw)) return { kind: 'reply', text: 'Theek hai. Kuch aur chahiye to batao.' };
+  for (const q of QMAP) if (q.re.test(raw)) return { kind: 'pc', cmd: q.cmd, asked: raw };
   let act = null;
   for (const r of RULES) if (r.re.test(raw)) { act = r.act; break; }
-  if (!act) return null;
-  return { kind: 'intent', act, text: raw, work: findWork(raw) };
+  if (act) return { kind: 'intent', act, text: raw, work: findWork(raw) };
+  return { kind: 'reply', text: 'Ye maine sawaal samjha, command nahi. PC par command chalane ke liye "/" se shuru karo (jaise /df -h). Kisi kaam ka haal poochhna ho to "zama os ka status" jaisa likho.' };
+}
+
+// raw output ko Roman Hindi ek-do line me - UI ise upar dikhata hai, raw neeche fold me
+function summarize(cmd, out) {
+  const t = String(cmd || '').trim();
+  const o = String(out || '');
+  const lines = o.split('\n').filter(l => l.trim());
+  if (!lines.length) return '';
+  if (/^(ps|top)\b/.test(t)) {
+    const rows = lines.slice(1).map(l => l.trim().split(/\s+/)).filter(p => p.length >= 4);
+    if (!rows.length) return '';
+    const names = [];
+    rows.forEach(r => { const n = r[r.length - 1]; if (names.indexOf(n) < 0) names.push(n); });
+    const top = rows[0];
+    return rows.length + ' process chal rahe hain: ' + names.slice(0, 8).join(', ') + (names.length > 8 ? ' aur bhi' : '') + '. Sabse zyada CPU: ' + top[top.length - 1] + ' (' + top[1] + '%).';
+  }
+  if (/^df\b/.test(t)) {
+    const p = lines.find(l => /\d+%/.test(l));
+    if (!p) return '';
+    const f = p.trim().split(/\s+/);
+    const i = f.findIndex(x => /^\d+%$/.test(x));
+    if (i < 3) return '';
+    return 'Disk ' + f[i] + ' bhara hai - ' + f[i - 2] + ' use hua, ' + f[i - 1] + ' khaali (total ' + f[i - 3] + ').';
+  }
+  if (/^free\b/.test(t)) {
+    const p = lines.find(l => /^Mem:/.test(l.trim()));
+    if (!p) return '';
+    const f = p.trim().split(/\s+/);
+    return 'RAM: total ' + f[1] + ', use ' + f[2] + ', khaali ' + (f.length >= 7 ? f[6] : f[3]) + '.';
+  }
+  if (/^(ss|netstat)\b/.test(t)) {
+    const n = Math.max(0, lines.length - 1);
+    return n ? n + ' port khule hain (poori list neeche).' : 'Koi port khula nahi mila.';
+  }
+  if (/^uptime\b/.test(t)) return 'PC chalu hai: ' + lines[0].replace(/\s+/g, ' ').trim();
+  if (/^(whoami|hostname)\b/.test(t)) return 'User: ' + lines[0].trim();
+  return '';
 }
 
 async function run(intent) {
@@ -153,4 +215,4 @@ async function run(intent) {
   return 'samajh nahi aaya';
 }
 
-module.exports = { route, run, WORKS };
+module.exports = { route, run, summarize, WORKS };

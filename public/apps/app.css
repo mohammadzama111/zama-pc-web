@@ -90,4 +90,6 @@ textarea.field{resize:vertical;min-height:76px}
 .post-ph{width:100%;border-radius:12px;border:1px dashed var(--line);background:var(--card2);padding:26px 16px;display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--muted);font-size:13px}
 .post-ph svg{width:30px;height:30px;opacity:.7}
 .tabs button .ti svg{width:20px;height:20px}
+.like svg{width:16px;height:16px}
+.btn svg{width:17px;height:17px}
 .icon-btn svg{width:18px;height:18px}

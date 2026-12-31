@@ -225,6 +225,9 @@ const server = http.createServer(async (req, res) => {
     if ((await builderHandle(req, res, p, u)) !== false) return;
 
     if (p === '/api/setup' && req.method === 'POST') {
+      // Setup hamesha band, jab tak Render env me ALLOW_SETUP=1 na ho.
+      // Password set hone ke baad DB reset ho jaye to bhi route dobara na khule.
+      if (process.env.ALLOW_SETUP !== '1') return send(res, 403, { error: 'setup band hai' });
       // DB na juda ho to password set karne mat do - warna password memory me chala jayega
       // aur agle deploy par gum ho jayega (yahi ek baar hua hai).
       if (!pool) return send(res, 503, { error: 'database se connection nahi - password abhi set nahi hoga. Data safe hai, thodi der baad try karo.' });

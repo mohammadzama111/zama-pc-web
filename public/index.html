@@ -156,6 +156,15 @@
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
   function tstr(t){ var d = new Date(t); return d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
 
+  function sysLine(txt){
+    var d = document.createElement('div');
+    d.className = 'row';
+    d.innerHTML = '<div class="bubble" style="background:#3a2a12;border:1px solid #5a4218;color:#ffd8a1;max-width:92%"></div>';
+    d.querySelector('.bubble').textContent = txt;
+    log.appendChild(d);
+    log.scrollTop = log.scrollHeight;
+  }
+
   function render(job){
     if (known[job.id]) {
       var old = known[job.id];
@@ -201,7 +210,9 @@
     if (authedNow && !timer) tick();
   }
 
+  var slowTimer = null;
   function tick(){
+    if (!slowTimer) slowTimer = setTimeout(function(){ $('status').textContent = 'server jag raha hai... (free host)'; }, 3500);
     fetch('/api/state?since=' + last, {credentials:'same-origin'})
       .then(function(r){ return r.json(); })
       .then(function(d){
@@ -209,11 +220,12 @@
         $('dot').classList.toggle('on', !!d.online);
         $('status').textContent = d.online ? 'PC online' : 'PC offline';
         (d.jobs || []).forEach(function(j){ render(j); if (j.created > last) last = j.created; });
+        if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; }
         var atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 120;
         if (atBottom) log.scrollTop = log.scrollHeight;
       })
       .catch(function(){ $('status').textContent = 'server se nahi juda'; })
-      .then(function(){ timer = setTimeout(tick, 2000); });
+      .then(function(){ timer = setTimeout(tick, 1000); });
   }
 
   $('go').onclick = function(){
@@ -238,7 +250,10 @@
     $('txt').value = ''; $('txt').style.height = '44px';
     fetch('/api/say', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({text: txt})})
       .then(function(r){ return r.json(); })
-      .then(function(j){ if (j.job) { render(j.job); log.scrollTop = log.scrollHeight; } });
+      .then(function(j){
+        if (j.job) { render(j.job); log.scrollTop = log.scrollHeight; }
+        else if (j.error) { sysLine(j.error); }
+      });
   };
   $('txt').addEventListener('input', function(){
     this.style.height = '44px';
@@ -377,7 +392,7 @@
           $('cmdBox').classList.add('hide');
           fetch('/api/run', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({id: c.id})})
             .then(function(r){ return r.json(); })
-            .then(function(j){ if (j.job) { render(j.job); log.scrollTop = log.scrollHeight; } else { alert(j.error || 'nahi chala'); } });
+            .then(function(j){ if (j.job) { render(j.job); log.scrollTop = log.scrollHeight; } else { sysLine(j.error || 'nahi chala'); } });
         };
         box.appendChild(b);
       });

@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const intents = require('./intents');
+const commands = require('./commands');
 
 const PORT = process.env.PORT || 8080;
 function readDbUrl() {
@@ -63,6 +64,20 @@ async function ensureSchema() {
   if (!pool) return;
   await pool.query('CREATE TABLE IF NOT EXISTS auth (id INT PRIMARY KEY, pass TEXT NOT NULL, updated_at BIGINT NOT NULL)');
   await pool.query('CREATE TABLE IF NOT EXISTS audit (id BIGSERIAL PRIMARY KEY, ts BIGINT NOT NULL, cmd TEXT, code INT, ms INT, output TEXT)');
+}
+function looksExternal(cmd) {
+  const scan = /\b(nmap|nikto|sqlmap|hydra|gobuster|whatweb|masscan|tcpdump)\b/i;
+  if (!scan.test(cmd)) return false;
+  const ip = cmd.match(/\b(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\b/g) || [];
+  const isPublic = (a) => {
+    const p = a.split('.').map(Number);
+    if (p[0] === 10 || p[0] === 127) return false;
+    if (p[0] === 192 && p[1] === 168) return false;
+    if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return false;
+    if (p[0] === 169 && p[1] === 254) return false;
+    return true;
+  };
+  return ip.some(isPublic);
 }
 function eq(a, b) {
   const A = Buffer.from(String(a)), B = Buffer.from(String(b));
@@ -230,6 +245,29 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (p === '/api/commands' && req.method === 'GET') {
+      if (!isUser(req)) return send(res, 401, { error: 'login karo' });
+      return send(res, 200, { commands: commands.CATALOG });
+    }
+
+    if (p === '/api/run' && req.method === 'POST') {
+      if (!isUser(req)) return send(res, 401, { error: 'login karo' });
+      const b = await body(req);
+      const c = commands.byId(String(b.id || ''));
+      if (!c) return send(res, 404, { error: 'command nahi mila' });
+      if (c.kind === 'pc') {
+        const job = addJob({ id: id8(), cmd: c.phrase, status: 'queued', created: now(), output: '' });
+        job.run = c.pc;
+        wakeWaiters();
+        return send(res, 200, { id: job.id, job: publicJob(job) });
+      }
+      const job = addJob({ id: id8(), cmd: c.phrase, status: 'running', created: now(), output: '' });
+      intents.run({ kind: 'intent', act: c.act, text: c.phrase, work: c.work ? intents.WORKS.find(w => w.id === c.work) : intents.WORKS.find(w => w.id === 'ahkam') })
+        .then(txt => { job.output = String(txt).slice(0, OUT_CAP); job.code = 0; job.status = 'done'; job.finished = now(); })
+        .catch(e => { job.output = 'intent fail: ' + String(e && e.message || e); job.code = 1; job.status = 'done'; job.finished = now(); });
+      return send(res, 200, { id: job.id, job: publicJob(job) });
+    }
+
     if (p === '/api/device' && req.method === 'GET') {
       if (!isUser(req)) return send(res, 401, { error: 'login karo' });
       return send(res, 200, { deviceToken: DEVICE_TOKEN });
@@ -252,6 +290,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { id: job.id, job: publicJob(job) });
       }
       const cmd = r && r.kind === 'pc' ? r.cmd : text;
+      if (looksExternal(cmd)) return send(res, 403, { error: 'Ye command kisi doosre ke host/network par lagti hai. Sirf apne system par. (IP/host hata do)' });
       const job = addJob({ id: id8(), cmd: text, status: 'queued', created: now(), output: '' });
       job.run = cmd;
       wakeWaiters();

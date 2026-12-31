@@ -411,11 +411,13 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { id: job.id, job: publicJob(job) });
       }
       const cmd = r && r.kind === 'pc' ? r.cmd : text;
+      const forced = !!(r && r.kind === 'pc' && r.forced);
       const pollerAlive = lastSeen && (now() - lastSeen) < POLLER_ALIVE_MS;
       if (!pollerAlive) return send(res, 409, { error: 'PC offline hai - PC par `python3 pc-cloud.py` chalu karo. Command queue me nahi daali.' });
       if (looksExternal(cmd)) return send(res, 403, { error: 'Ye command kisi doosre ke host/network par lagti hai. Sirf apne system par. (IP/host hata do)' });
       const job = addJob({ id: id8(), cmd: text, status: 'queued', created: now(), output: '' });
       job.run = cmd;
+      job.forced = forced;
       wakeWaiters();
       return send(res, 200, { id: job.id, job: publicJob(job) });
     }

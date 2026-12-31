@@ -137,7 +137,8 @@ const QMAP = [
   { re: /\b(memory|ram|mem)\b/i, cmd: 'free -h' },
   { re: /\b(port|ports|khula hai kya)\b/i, cmd: 'ss -tulpn' },
   { re: /\b(uptime|kitni der se chalu)\b/i, cmd: 'uptime' },
-  { re: /\b(cpu)\b/i, cmd: 'top -bn1 | head -12' }
+  { re: /\b(cpu)\b/i, cmd: 'top -bn1 | head -12' },
+  { re: /\b(install|installed|laga hua|software|package)\b/i, cmd: "dpkg-query -W -f='${Package}\\n' | wc -l" }
 ];
 
 function looksLikeShell(raw) {
@@ -166,6 +167,8 @@ function summarize(cmd, out) {
   const o = String(out || '');
   const lines = o.split('\n').filter(l => l.trim());
   if (!lines.length) return '';
+  const err = lines.find(l => /command not found|No such file or directory|Permission denied|is not installed/i.test(l));
+  if (err) return 'Ye command PC par nahi chali: ' + String(cmd).slice(0, 60) + ' - ' + err.replace(/^bash: (line [0-9]+: )?/, '').replace(/^\/bin\/sh: [0-9]+: /, '').trim();
   if (/^(ps|top)\b/.test(t)) {
     const rows = lines.slice(1).map(l => l.trim().split(/\s+/)).filter(p => p.length >= 4);
     if (!rows.length) return '';
@@ -194,6 +197,7 @@ function summarize(cmd, out) {
   }
   if (/^uptime\b/.test(t)) return 'PC chalu hai: ' + lines[0].replace(/\s+/g, ' ').trim();
   if (/^(whoami|hostname)\b/.test(t)) return 'User: ' + lines[0].trim();
+  if (/dpkg-query/.test(t)) return 'PC me ' + (lines[0].trim() || '?') + ' packages install hain.';
   return '';
 }
 

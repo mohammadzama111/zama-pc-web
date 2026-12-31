@@ -215,6 +215,11 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p === '/api/health') { return send(res, 200, { ok: true, up: Math.round(process.uptime()) }); }
 
+    // Zama Apps wrapper APK ka version (app khud check karti hai)
+    if (p === '/api/version') {
+      return send(res, 200, { app: 'zama-apps', versionCode: 2, versionName: '1.1', apk: '/zama-apps.apk', notes: 'Per-app link + in-app update check' });
+    }
+
     // ---- Zama Builder (apni app banao) ----
     if (!builderHandle) builderHandle = builder.make({ send, body, isUser });
     if ((await builderHandle(req, res, p, u)) !== false) return;

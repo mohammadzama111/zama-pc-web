@@ -253,6 +253,7 @@ function appCard(a){
     '<a class="btn sm" href="'+url+'" target="_blank">'+ic('open')+'<span>Kholo</span></a>'+
     '<button class="btn ghost sm" data-copy="'+url+'">'+ic('copy')+'<span>Copy</span></button>'+
     '<a class="btn ghost sm" href="/zama-apps.apk" download>'+ic('down')+'<span>APK</span></a>'+
+    '<a class="btn ghost sm" href="zamaapp://open?url='+encodeURIComponent(url)+'">'+ic('open')+'<span>App me kholo</span></a>'+
     '<a class="btn ghost sm" href="/api/builder/app/'+a.slug+'/source.zip">'+ic('down')+'<span>Source</span></a>'+
     '<button class="btn ghost sm" data-del="'+a.slug+'">'+ic('trash')+'</button></div>';
 }

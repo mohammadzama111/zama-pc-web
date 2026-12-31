@@ -462,7 +462,9 @@ a{color:var(--accent);text-decoration:none}
 (function(){
   'use strict';
   var $ = function(id){ return document.getElementById(id); };
-  var demo = new URLSearchParams(location.search).get('demo') === '1';
+  var qs = new URLSearchParams(location.search);
+  var demo = qs.get('demo') === '1';
+  var startView = qs.get('view');
   var state = { authed:false, needsSetup:false, view:'chat', since:0, known:{}, dispSeq:0, dispOn:false, ctl:false, timer:null, dispTimer:null, fps:{n:0,t:0} };
 
   /* ---------- theme ---------- */
@@ -984,6 +986,7 @@ a{color:var(--accent);text-decoration:none}
     var ce = $('chatEmpty'); if (ce) ce.classList.add('hide');
     log.scrollTop = log.scrollHeight;
     state.view = 'chat'; setView('chat');
+    if (startView && TITLES[startView]) setView(startView);
     /* pill me asli PC status - demo sirf chat sample dikhata hai, status jhooth nahi */
     fetch('/api/state', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
       $('pcDot').className = 'dot' + (d.online ? ' on' : ' warn');
@@ -999,7 +1002,7 @@ a{color:var(--accent);text-decoration:none}
   /* ---------- boot ---------- */
   if (demo) { demoMode(); return; }
   fetch('/api/state', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
-    if (d.authed) showApp(); else showAuth(!!d.needsSetup);
+    if (d.authed) { showApp(); if (startView && TITLES[startView]) setView(startView); } else showAuth(!!d.needsSetup);
   }).catch(function(){ showAuth(false); });
 })();
 </script>

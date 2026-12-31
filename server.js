@@ -1,0 +1,251 @@
+'use strict';
+// zama-pc-web - website se apne PC ko chat se chalao.
+// Koi database nahi: queue memory me, history PC ke audit log se wapas aati hai.
+const http = require('http');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = process.env.PORT || 8080;
+const APP_PASS = (process.env.APP_PASS || '').trim();
+const SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const DEVICE_TOKEN = (process.env.DEVICE_TOKEN || '').trim() || crypto.randomBytes(24).toString('hex');
+const SESSION_DAYS = 30;
+const OUT_CAP = 8192;
+const MAX_JOBS = 300;
+const POLLER_ALIVE_MS = 45000;
+
+if (!APP_PASS) { console.error('APP_PASS env set karo'); process.exit(1); }
+
+const jobs = new Map();      // id -> job
+const order = [];            // ids, purane pehle
+let waiters = [];            // long-poll resolvers
+let lastSeen = 0;
+const loginTries = new Map();
+
+function now() { return Date.now(); }
+function id8() { return crypto.randomBytes(9).toString('hex'); }
+function eq(a, b) {
+  const A = Buffer.from(String(a)), B = Buffer.from(String(b));
+  return A.length === B.length && crypto.timingSafeEqual(A, B);
+}
+function sign(exp) { return exp + '.' + crypto.createHmac('sha256', SECRET).update(String(exp)).digest('base64url'); }
+function checkSession(v) {
+  if (!v) return false;
+  const i = v.indexOf('.');
+  if (i < 0) return false;
+  const exp = Number(v.slice(0, i));
+  if (!Number.isFinite(exp) || exp < now()) return false;
+  return eq(v, sign(exp));
+}
+function cookies(req) {
+  const out = {};
+  const raw = req.headers.cookie || '';
+  raw.split(';').forEach(p => {
+    const i = p.indexOf('=');
+    if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim());
+  });
+  return out;
+}
+function send(res, code, obj, headers) {
+  const body = Buffer.from(JSON.stringify(obj));
+  res.writeHead(code, Object.assign({
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': body.length,
+    'cache-control': 'no-store'
+  }, headers || {}));
+  res.end(body);
+}
+function body(req, limit) {
+  return new Promise((resolve, reject) => {
+    let n = 0; const chunks = [];
+    req.on('data', c => {
+      n += c.length;
+      if (n > (limit || 64 * 1024)) { reject(new Error('too big')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); }
+      catch (e) { reject(e); }
+    });
+    req.on('error', reject);
+  });
+}
+function bearer(req) {
+  const h = req.headers.authorization || '';
+  if (!h.startsWith('Bearer ')) return '';
+  return h.slice(7).trim();
+}
+function isDevice(req) { return eq(bearer(req), DEVICE_TOKEN); }
+function isUser(req) { return checkSession(cookies(req).zama); }
+
+function addJob(job) {
+  if (jobs.has(job.id)) return jobs.get(job.id);
+  jobs.set(job.id, job);
+  order.push(job.id);
+  while (order.length > MAX_JOBS) {
+    const old = order.shift();
+    jobs.delete(old);
+  }
+  return job;
+}
+function publicJob(j) {
+  return {
+    id: j.id, cmd: j.cmd, status: j.status, output: j.output || '',
+    code: j.code === undefined ? null : j.code, ms: j.ms || 0,
+    created: j.created, finished: j.finished || 0
+  };
+}
+function sinceJobs(t) {
+  return order.map(i => jobs.get(i)).filter(j => j && j.created > t).map(publicJob);
+}
+function takeNext() {
+  for (const i of order) {
+    const j = jobs.get(i);
+    if (j && j.status === 'queued') {
+      j.status = 'running'; j.started = now();
+      return j;
+    }
+  }
+  return null;
+}
+function wakeWaiters() {
+  const list = waiters; waiters = [];
+  for (const w of list) {
+    const j = takeNext();
+    if (j) w(j);
+    else waiters.push(w);
+  }
+}
+
+const PUBLIC = path.join(__dirname, 'public');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml' };
+
+function serveStatic(req, res, urlPath) {
+  const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+  const file = path.join(PUBLIC, rel);
+  if (!file.startsWith(PUBLIC)) { send(res, 403, { error: 'no' }); return; }
+  fs.readFile(file, (err, buf) => {
+    if (err) { send(res, 404, { error: 'not found' }); return; }
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': buf.length, 'cache-control': 'no-cache' });
+    res.end(buf);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://x');
+  const p = u.pathname;
+  try {
+    if (p === '/api/health') { return send(res, 200, { ok: true, up: Math.round(process.uptime()) }); }
+
+    if (p === '/api/login' && req.method === 'POST') {
+      const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      const t = loginTries.get(ip) || { n: 0, ts: now() };
+      if (now() - t.ts > 60000) { t.n = 0; t.ts = now(); }
+      t.n++; loginTries.set(ip, t);
+      if (t.n > 8) return send(res, 429, { error: 'bahut zyada koshish, 1 minute baad' });
+      const b = await body(req);
+      if (!eq((b.pass || '').trim(), APP_PASS)) return send(res, 401, { error: 'galat passphrase' });
+      const exp = now() + SESSION_DAYS * 86400000;
+      return send(res, 200, { ok: true }, { 'set-cookie': 'zama=' + encodeURIComponent(sign(exp)) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + (SESSION_DAYS * 86400) + '; Secure' });
+    }
+
+    if (p === '/api/logout' && req.method === 'POST') {
+      return send(res, 200, { ok: true }, { 'set-cookie': 'zama=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure' });
+    }
+
+    if (p === '/api/state' && req.method === 'GET') {
+      const authed = isUser(req);
+      return send(res, 200, {
+        authed,
+        online: lastSeen && (now() - lastSeen) < POLLER_ALIVE_MS ? true : false,
+        lastSeen,
+        jobs: authed ? sinceJobs(Number(u.searchParams.get('since') || 0)) : []
+      });
+    }
+
+    if (p === '/api/setup' && req.method === 'GET') {
+      if (!isUser(req)) return send(res, 401, { error: 'login karo' });
+      return send(res, 200, { deviceToken: DEVICE_TOKEN });
+    }
+
+    if (p === '/api/say' && req.method === 'POST') {
+      if (!isUser(req)) return send(res, 401, { error: 'login karo' });
+      const b = await body(req);
+      const cmd = String(b.text || '').trim();
+      if (!cmd) return send(res, 400, { error: 'khaali command' });
+      if (cmd.length > 2000) return send(res, 400, { error: 'command bahut lambi' });
+      const job = addJob({ id: id8(), cmd, status: 'queued', created: now(), output: '' });
+      wakeWaiters();
+      return send(res, 200, { id: job.id, job: publicJob(job) });
+    }
+
+    // --- PC poller (device token) ---
+    if (p === '/api/poll' && req.method === 'GET') {
+      if (!isDevice(req)) return send(res, 401, { error: 'device token galat' });
+      lastSeen = now();
+      const j = takeNext();
+      if (j) return send(res, 200, { job: { id: j.id, cmd: j.cmd } });
+      const wait = Math.min(Number(u.searchParams.get('wait') || 25), 30) * 1000;
+      let done = false;
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        waiters = waiters.filter(w => w !== onJob);
+        send(res, 204, {});
+      }, wait);
+      const onJob = (job) => {
+        if (done) return;
+        done = true; clearTimeout(timer);
+        lastSeen = now();
+        send(res, 200, { job: { id: job.id, cmd: job.cmd } });
+      };
+      waiters.push(onJob);
+      req.on('close', () => {
+        if (done) return;
+        done = true; clearTimeout(timer);
+        waiters = waiters.filter(w => w !== onJob);
+      });
+      return;
+    }
+
+    if (p === '/api/result' && req.method === 'POST') {
+      if (!isDevice(req)) return send(res, 401, { error: 'device token galat' });
+      lastSeen = now();
+      const b = await body(req, 512 * 1024);
+      const j = jobs.get(String(b.id || ''));
+      if (!j) return send(res, 404, { error: 'job nahi mila' });
+      let out = String(b.output || '');
+      if (out.length > OUT_CAP) out = out.slice(0, OUT_CAP) + '\n... (kaata gaya, ' + String(b.output).length + ' bytes)';
+      j.output = out; j.code = (b.code === undefined || b.code === null) ? null : Number(b.code);
+      j.ms = Number(b.ms || 0); j.status = 'done'; j.finished = now();
+      return send(res, 200, { ok: true });
+    }
+
+    if (p === '/api/sync' && req.method === 'POST') {
+      if (!isDevice(req)) return send(res, 401, { error: 'device token galat' });
+      lastSeen = now();
+      const b = await body(req, 512 * 1024);
+      const items = Array.isArray(b.items) ? b.items.slice(-50) : [];
+      let n = 0;
+      for (const it of items) {
+        if (!it || !it.id) continue;
+        addJob({
+          id: String(it.id), cmd: String(it.cmd || ''), status: 'done',
+          created: Number(it.at || now()), output: String(it.output || '').slice(0, OUT_CAP),
+          code: it.code === undefined || it.code === null ? null : Number(it.code),
+          ms: Number(it.ms || 0), finished: Number(it.at || now())
+        });
+        n++;
+      }
+      return send(res, 200, { ok: true, added: n });
+    }
+
+    if (p.startsWith('/api/')) return send(res, 404, { error: 'no such api' });
+    return serveStatic(req, res, p);
+  } catch (e) {
+    return send(res, 400, { error: String(e && e.message || e) });
+  }
+});
+
+server.listen(PORT, () => console.log('zama-pc-web on ' + PORT));

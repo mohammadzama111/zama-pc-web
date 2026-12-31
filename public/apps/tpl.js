@@ -5,7 +5,7 @@ window.TPL = window.TPL || {};
 window.TPL.social = {
   sub: 'Feed aur profile',
   needs: ['posts', 'comments'],
-  tabs: [['feed', 'Feed', '🏠'], ['post', 'Post', '➕'], ['profile', 'Profile', '👤']],
+  tabs: [['feed', 'Feed', 'feed'], ['post', 'Post', 'plus'], ['profile', 'Profile', 'user']],
   render: function (tab, c) {
     if (tab === 'post') return '<div class="h2">Naya post</div>' +
       '<div class="card"><input class="field" id="pName" placeholder="Tumhara naam" value="' + c.esc(localStorage.getItem('zb:name') || '') + '">' +
@@ -81,17 +81,18 @@ window.TPL.social = {
 function card(p, c, withActions) {
   var b = p.body;
   var coms = (c.cache.comments || []).filter(function (x) { return x.body.post === p.id; });
-  var media = b.img ? '<img class="post-img" src="' + c.esc(b.img) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">'
-    : '<div class="post-grad" style="background:linear-gradient(135deg,' + c.esc(b.color || c.app.accent) + ',#111827)">' + c.esc(String(b.author || 'Z').slice(0, 2).toUpperCase()) + '</div>';
+  var media = b.img
+    ? '<img class="post-img" src="' + c.esc(b.img) + '" alt="" loading="lazy" onerror="this.outerHTML=\'<div class=&quot;post-ph&quot;>' + c.ico('image') + '<span>Photo load nahi hui</span></div>\'">'
+    : '<div class="post-ph">' + c.ico('image') + '<span>Photo nahi hai</span></div>';
   return '<div class="card">' +
     '<div class="row" style="margin-bottom:10px"><div class="avatar">' + c.esc(String(b.author || 'G').slice(0, 1).toUpperCase()) + '</div>' +
     '<div class="grow"><div style="font-weight:700;font-size:14px">' + c.esc(b.author) + '</div><div class="muted">' + c.timeAgo(b.at) + '</div></div></div>' +
     media +
     (b.text ? '<div style="margin-top:10px;font-size:14px">' + c.esc(b.text) + '</div>' : '') +
     (withActions ? '<div class="row" style="margin-top:12px;gap:8px">' +
-      '<button class="like" data-like="' + p.id + '">❤️ <span>' + Number(b.likes || 0) + '</span></button>' +
-      '<button class="like" data-comment="' + p.id + '">💬 <span>' + coms.length + '</span></button>' +
-      '<button class="like" data-share="' + p.id + '">↗ Share</button></div>' : '') +
+      '<button class="like" data-like="' + p.id + '">' + c.ico('heart') + '<span>' + Number(b.likes || 0) + '</span></button>' +
+      '<button class="like" data-comment="' + p.id + '">' + c.ico('comment') + '<span>' + coms.length + '</span></button>' +
+      '<button class="like" data-share="' + p.id + '">' + c.ico('share') + 'Share</button></div>' : '') +
     (coms.length ? '<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">' +
       coms.slice(-3).map(function (x) {
         return '<div style="font-size:13px;margin:4px 0"><b>' + c.esc(x.body.author) + '</b> ' + c.esc(x.body.text) + '</div>';
@@ -103,7 +104,7 @@ function card(p, c, withActions) {
 window.TPL.chat = {
   sub: 'Chat aur group',
   needs: ['convs', 'msgs'],
-  tabs: [['chats', 'Chats', '💬']],
+  tabs: [['chats', 'Chats', 'chat']],
   render: function (tab, c) {
     if (c._conv) return thread(c);
     var convs = (c.cache.convs || []).slice().reverse();
@@ -154,7 +155,7 @@ function thread(c) {
   var conv = (c.cache.convs || []).find(function (v) { return v.id === c._conv; });
   var me = localStorage.getItem('zb:name') || 'You';
   var msgs = (c.cache.msgs || []).filter(function (m) { return m.body.conv === c._conv; });
-  return '<div class="row" style="margin-bottom:12px"><button class="icon-btn" id="back">←</button>' +
+  return '<div class="row" style="margin-bottom:12px"><button class="icon-btn" id="back">' + c.ico('back') + '</button>' +
     '<div class="grow"><div style="font-weight:700">' + c.esc(conv ? conv.body.name : 'Chat') + '</div>' +
     '<div class="muted">' + (conv && conv.body.members ? c.esc(conv.body.members.join(', ')) : '') + '</div></div></div>' +
     '<div id="msgs" style="display:flex;flex-direction:column;gap:8px;padding-bottom:12px">' +
@@ -168,14 +169,14 @@ function thread(c) {
         '<div style="font-size:10px;opacity:.65;text-align:right;margin-top:2px">' + c.timeAgo(m.body.at) + '</div></div>';
     }).join('') : '<div class="empty">Pehla message bhejo</div>') + '</div>' +
     '<div class="row" style="position:sticky;bottom:0;background:var(--bg);padding:8px 0;gap:8px">' +
-    '<input class="field" id="msgText" placeholder="Message likho..."><button class="btn sm" id="sendMsg">Bhejo</button></div>';
+    '<input class="field" id="msgText" placeholder="Message likho..."><button class="btn sm" id="sendMsg">' + c.ico('send') + '</button></div>';
 }
 
 /* ---------------- SHOP ---------------- */
 window.TPL.shop = {
   sub: 'Products, cart aur order',
   needs: ['products', 'orders'],
-  tabs: [['shop', 'Shop', '🛍️'], ['cart', 'Cart', '🛒'], ['orders', 'Orders', '📦']],
+  tabs: [['shop', 'Shop', 'box'], ['cart', 'Cart', 'cart'], ['orders', 'Orders', 'box']],
   render: function (tab, c) {
     if (tab === 'cart') {
       var cart = JSON.parse(localStorage.getItem('zb:cart:' + c.app.slug) || '[]');
@@ -185,7 +186,7 @@ window.TPL.shop = {
         return '<div class="card"><div class="row"><div class="avatar">' + c.esc(x.emoji || '📦') + '</div>' +
           '<div class="grow"><div style="font-weight:700">' + c.esc(x.name) + '</div>' +
           '<div class="muted">₹' + Number(x.price) + ' × ' + Number(x.qty || 1) + '</div></div>' +
-          '<button class="like" data-rm="' + i + '">✕</button></div></div>';
+          '<button class="like" data-rm="' + i + '">' + c.ico('trash') + '</button></div></div>';
       }).join('') +
       '<div class="card"><div class="row"><div class="grow" style="font-weight:700">Total</div><div style="font-weight:800">₹' + total + '</div></div>' +
       '<div style="height:12px"></div><button class="btn" id="order">Order karo</button></div>';

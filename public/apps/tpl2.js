@@ -5,7 +5,7 @@ window.TPL = window.TPL || {};
 window.TPL.notes = {
   sub: 'Notes aur todo',
   needs: ['notes'],
-  tabs: [['notes', 'Notes', '📝']],
+  tabs: [['notes', 'Notes', 'note']],
   render: function (tab, c) {
     var all = (c.cache.notes || []).slice().reverse();
     var open = all.filter(function (n) { return !n.body.done; });
@@ -46,17 +46,17 @@ window.TPL.notes = {
 function noteRow(n, c) {
   var d = !!n.body.done;
   return '<div class="card" style="padding:12px"><div class="row">' +
-    '<button class="icon-btn" data-toggle="' + n.id + '" style="' + (d ? 'background:var(--accent);color:#fff' : '') + '">' + (d ? '✓' : '') + '</button>' +
+    '<button class="icon-btn" data-toggle="' + n.id + '" style="' + (d ? 'background:var(--accent);color:#fff' : '') + '">' + (d ? c.ico('check') : '') + '</button>' +
     '<div class="grow" style="' + (d ? 'opacity:.55;text-decoration:line-through' : '') + '">' + c.esc(n.body.text) +
     '<div class="muted">' + c.timeAgo(n.body.at) + '</div></div>' +
-    '<button class="like" data-del="' + n.id + '">🗑</button></div></div>';
+    '<button class="like" data-del="' + n.id + '">' + c.ico('trash') + '</button></div></div>';
 }
 
 /* ---------------- VIDEO ---------------- */
 window.TPL.video = {
   sub: 'Video list aur player',
   needs: ['videos'],
-  tabs: [['videos', 'Videos', '🎬']],
+  tabs: [['videos', 'Videos', 'play']],
   render: function (tab, c) {
     if (c._vid) return videoPlayer(c);
     var vs = (c.cache.videos || []).slice().reverse();
@@ -103,7 +103,7 @@ function videoPlayer(c) {
     ? '<iframe style="width:100%;aspect-ratio:16/9;border:0;border-radius:12px" src="https://www.youtube.com/embed/' + yt + '?autoplay=1" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>'
     : (v.body.url ? '<video controls autoplay playsinline style="width:100%;border-radius:12px;background:#000" src="' + c.esc(v.body.url) + '"></video>'
       : '<div class="empty"><div class="big">🎬</div>Is video me link nahi hai</div>');
-  return '<div class="row" style="margin-bottom:12px"><button class="icon-btn" id="back">←</button>' +
+  return '<div class="row" style="margin-bottom:12px"><button class="icon-btn" id="back">' + c.ico('back') + '</button>' +
     '<div class="grow" style="font-weight:700">' + c.esc(v.body.title) + '</div></div>' + media +
     (v.body.note ? '<div class="card" style="margin-top:12px">' + c.esc(v.body.note) + '</div>' : '');
 }
@@ -112,7 +112,7 @@ function videoPlayer(c) {
 window.TPL.quiz = {
   sub: 'Quiz aur score',
   needs: ['quiz', 'scores'],
-  tabs: [['quiz', 'Quiz', '🎯'], ['score', 'Score', '🏆']],
+  tabs: [['quiz', 'Quiz', 'target'], ['score', 'Score', 'trophy']],
   render: function (tab, c) {
     if (tab === 'score') {
       var sc = (c.cache.scores || []).slice().sort(function (a, b) { return (b.body.score || 0) - (a.body.score || 0); });

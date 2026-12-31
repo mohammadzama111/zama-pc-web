@@ -86,5 +86,8 @@ textarea.field{resize:vertical;min-height:76px}
   border:1px solid var(--line);font-size:13px;font-weight:600;transition:transform .16s var(--ease)}
 .like.on{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 45%,var(--line))}
 .like:active{transform:scale(.93)}
-.post-img{width:100%;aspect-ratio:1/1;border-radius:12px;object-fit:cover;display:block;background:var(--card2)}
-.post-grad{width:100%;aspect-ratio:1/1;border-radius:12px;display:grid;place-items:center;font-size:30px;font-weight:800;color:#fff;padding:20px;text-align:center}
+.post-img{width:100%;aspect-ratio:1/1;max-height:420px;border-radius:12px;object-fit:cover;display:block;background:var(--card2)}
+.post-ph{width:100%;border-radius:12px;border:1px dashed var(--line);background:var(--card2);padding:26px 16px;display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.post-ph svg{width:30px;height:30px;opacity:.7}
+.tabs button .ti svg{width:20px;height:20px}
+.icon-btn svg{width:18px;height:18px}

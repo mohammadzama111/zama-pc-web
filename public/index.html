@@ -63,6 +63,7 @@
   <span class="grow"></span>
   <span class="chip" id="status">PC offline</span>
   <button id="setupBtn" class="hide" title="Setup">Setup</button>
+  <button id="cmdBtn" class="hide" title="Commands">Commands</button>
   <button id="chgBtn" class="hide" title="Password badlo">Password</button>
   <button id="out" class="hide" title="Logout">Logout</button>
 </header>
@@ -92,6 +93,15 @@
     <input id="pass" type="password" placeholder="passphrase" autocomplete="current-password">
     <button id="go">Kholo</button>
     <div class="err" id="loginErr"></div>
+  </div>
+</div>
+
+<div class="setup hide" id="cmdBox">
+  <div class="card" style="max-width:640px;max-height:86vh;overflow:auto">
+    <h2>Commands</h2>
+    <p>Tap karo - chalega. Jo credential maangta hai, wahan saaf likha hai.</p>
+    <div id="cmdList"></div>
+    <button id="closeCmd" style="margin-top:12px">Band karo</button>
   </div>
 </div>
 
@@ -166,6 +176,7 @@
     $('out').classList.toggle('hide', !authedNow);
     $('setupBtn').classList.toggle('hide', !authedNow);
     $('chgBtn').classList.toggle('hide', !authedNow);
+    $('cmdBtn').classList.toggle('hide', !authedNow);
     if (authedNow && !timer) tick();
   }
 
@@ -243,6 +254,44 @@
       })
       .catch(function(){ $('setpass').disabled = false; $('frErr').textContent = 'server se nahi juda'; });
   };
+  $('cmdBtn').onclick = function(){
+    fetch('/api/commands', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
+      var box = $('cmdList'); box.innerHTML = '';
+      var last = '';
+      (d.commands || []).forEach(function(c){
+        if (c.cat !== last) {
+          last = c.cat;
+          var h = document.createElement('div');
+          h.textContent = c.cat;
+          h.style.cssText = 'margin:14px 0 6px;font-size:12px;letter-spacing:.08em;color:#8b9bb0';
+          box.appendChild(h);
+        }
+        var b = document.createElement('button');
+        b.style.cssText = 'display:block;width:100%;text-align:left;margin:6px 0;padding:10px 12px';
+        b.textContent = c.phrase;
+        if (c.need) {
+          var s2 = document.createElement('span');
+          s2.style.cssText = 'display:block;font-size:11px;color:#ffb454;margin-top:3px';
+          s2.textContent = 'credential chahiye: ' + c.need;
+          b.appendChild(s2);
+        } else if (c.note) {
+          var s3 = document.createElement('span');
+          s3.style.cssText = 'display:block;font-size:11px;color:#8b9bb0;margin-top:3px';
+          s3.textContent = c.note;
+          b.appendChild(s3);
+        }
+        b.onclick = function(){
+          $('cmdBox').classList.add('hide');
+          fetch('/api/run', {method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body: JSON.stringify({id: c.id})})
+            .then(function(r){ return r.json(); })
+            .then(function(j){ if (j.job) { render(j.job); log.scrollTop = log.scrollHeight; } else { alert(j.error || 'nahi chala'); } });
+        };
+        box.appendChild(b);
+      });
+      $('cmdBox').classList.remove('hide');
+    });
+  };
+  $('closeCmd').onclick = function(){ $('cmdBox').classList.add('hide'); };
   $('chgBtn').onclick = function(){ $('chgBox').classList.remove('hide'); };
   $('closeChg').onclick = function(){ $('chgBox').classList.add('hide'); };
   $('doChg').onclick = function(){

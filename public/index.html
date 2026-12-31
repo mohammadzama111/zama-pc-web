@@ -378,16 +378,32 @@ a{color:var(--accent);text-decoration:none}
           <span class="pill"><span class="dot" id="dispDot"></span><span id="dispState">jud raha hai…</span></span>
           <span class="pill" id="dispFps">fps: —</span>
           <span class="spacer"></span>
+          <button class="btn sm" id="fsBtn">Full screen</button>
           <button class="btn sm" id="ctlBtn">Control off</button>
           <button class="btn sm primary" id="dispOnBtn">Chalao</button>
         </div>
-        <div class="disp-shell">
-          <img id="dispImg" alt="PC screen" class="hide">
+        <div class="disp-shell" id="dispShell">
+          <img id="dispImg" alt="PC screen" class="hide" style="touch-action:none;-webkit-user-select:none;user-select:none">
           <div class="disp-overlay" id="dispOverlay">
-            Display band hai.<br>
-            PC par chalao: <code>pc-display-stream</code>
+            PC se jud raha hoon…
           </div>
         </div>
+        <div id="kbdBar" style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button class="btn sm primary" id="kbBtn">⌨ Keyboard</button>
+          <button class="btn sm" data-mod="ctrl">Ctrl</button>
+          <button class="btn sm" data-mod="alt">Alt</button>
+          <button class="btn sm" data-mod="shift">Shift</button>
+          <button class="btn sm" data-k="Tab">Tab</button>
+          <button class="btn sm" data-k="Escape">Esc</button>
+          <button class="btn sm" data-k="Return">Enter</button>
+          <button class="btn sm" data-k="BackSpace">⌫</button>
+          <button class="btn sm" data-k="Up">↑</button>
+          <button class="btn sm" data-k="Down">↓</button>
+          <button class="btn sm" data-k="Left">←</button>
+          <button class="btn sm" data-k="Right">→</button>
+        </div>
+        <input id="kbdInput" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+               style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
         <p class="small muted" style="margin-top:12px">Bina GPU, ~2–6 fps. Read-only default — “Control ON” karne par mouse/keyboard chalega.</p>
       </section>
 
@@ -685,7 +701,7 @@ a{color:var(--accent);text-decoration:none}
           if (dt >= 2) { $('dispFps').textContent = 'fps: ' + (state.fps.n / dt).toFixed(1); state.fps = {n:0,t:Date.now()}; }
         } else {
           $('dispDot').className = 'dot warn';
-          $('dispState').textContent = 'PC se frame nahi aa raha';
+          $('dispState').textContent = 'PC se jud raha hoon…';
         }
       })
       .catch(function(){ $('dispState').textContent = 'connection toot gaya'; })
@@ -728,6 +744,100 @@ a{color:var(--accent);text-decoration:none}
     $('dispImg').style.cursor = state.ctl ? 'crosshair' : 'default';
   };
   $('dispOnBtn').onclick = function(){ dispStart(); toast('Display jud raha hai…'); };
+
+  /* ---------- mobile: touch = mouse, phone keyboard = PC keyboard ---------- */
+  var mods = { ctrl: false, alt: false, shift: false };
+  function modStr(){
+    var p = [];
+    if (mods.ctrl) p.push('ctrl');
+    if (mods.alt) p.push('alt');
+    if (mods.shift) p.push('shift');
+    return p.join('+');
+  }
+  function sendKey(k){
+    var m = modStr();
+    sendInput({ t: 'key', k: m ? (m + '+' + k) : k });
+  }
+  document.querySelectorAll('#kbdBar [data-mod]').forEach(function(b){
+    b.onclick = function(){
+      var m = b.getAttribute('data-mod');
+      mods[m] = !mods[m];
+      b.classList.toggle('primary', mods[m]);
+    };
+  });
+  document.querySelectorAll('#kbdBar [data-k]').forEach(function(b){
+    b.onclick = function(){ sendKey(b.getAttribute('data-k')); };
+  });
+  $('kbBtn').onclick = function(){ $('kbdInput').focus(); };
+  $('kbdInput').addEventListener('input', function(){
+    var v = this.value; this.value = '';
+    if (!v) return;
+    var m = modStr();
+    if (m) { for (var i = 0; i < v.length; i++) sendInput({ t: 'key', k: m + '+' + v[i] }); }
+    else sendInput({ t: 'text', s: v });
+  });
+  $('fsBtn').onclick = function(){
+    var el = $('dispShell');
+    if (!document.fullscreenElement) {
+      (el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen && el.webkitRequestFullscreen());
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function(){});
+    } else if (document.exitFullscreen) document.exitFullscreen();
+  };
+  var T = { mode: null, down: false, moved: false, lp: null, lastY: 0, x: 0, y: 0, t0: 0 };
+  function txy(t){
+    var img = $('dispImg'), r = img.getBoundingClientRect();
+    var w = img.naturalWidth || 1280, h = img.naturalHeight || 720;
+    return { x: Math.max(0, Math.min(w, Math.round((t.clientX - r.left) * w / r.width))),
+             y: Math.max(0, Math.min(h, Math.round((t.clientY - r.top) * h / r.height))) };
+  }
+  var dispImgEl = $('dispImg');
+  dispImgEl.addEventListener('touchstart', function(e){
+    if (!state.ctl) return;
+    if (e.touches.length >= 2) {
+      T.mode = 'scroll';
+      T.lastY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      e.preventDefault(); return;
+    }
+    var p = txy(e.touches[0]);
+    T.mode = 'one'; T.moved = false; T.down = true; T.t0 = Date.now(); T.x = p.x; T.y = p.y;
+    sendInput({ t: 'move', x: p.x, y: p.y });
+    sendInput({ t: 'down', x: p.x, y: p.y, b: 1 });
+    clearTimeout(T.lp);
+    T.lp = setTimeout(function(){
+      if (T.down && !T.moved) {
+        sendInput({ t: 'up', x: T.x, y: T.y, b: 1 });
+        T.down = false;
+        sendInput({ t: 'click', x: T.x, y: T.y, b: 3 });
+      }
+    }, 550);
+    e.preventDefault();
+  }, { passive: false });
+  dispImgEl.addEventListener('touchmove', function(e){
+    if (!state.ctl) return;
+    if (T.mode === 'scroll' && e.touches.length >= 2) {
+      var cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      var dy = T.lastY - cy;
+      if (Math.abs(dy) > 12) { sendInput({ t: 'scroll', dy: dy > 0 ? 1 : -1 }); T.lastY = cy; }
+      e.preventDefault(); return;
+    }
+    if (T.mode === 'one' && e.touches.length === 1) {
+      var p = txy(e.touches[0]);
+      if (Math.abs(p.x - T.x) > 4 || Math.abs(p.y - T.y) > 4) T.moved = true;
+      sendInput({ t: 'move', x: p.x, y: p.y });
+      e.preventDefault();
+    }
+  }, { passive: false });
+  dispImgEl.addEventListener('touchend', function(e){
+    if (!state.ctl) return;
+    clearTimeout(T.lp);
+    if (T.mode === 'one' && T.down) {
+      sendInput({ t: 'up', x: T.x, y: T.y, b: 1 });
+      T.down = false;
+      if (!T.moved && (Date.now() - T.t0) < 400) sendInput({ t: 'click', x: T.x, y: T.y, b: 1 });
+    }
+    T.mode = null;
+    e.preventDefault();
+  }, { passive: false });
 
   /* ---------- commands ---------- */
   var cmdLoaded = false;

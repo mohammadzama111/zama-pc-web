@@ -540,6 +540,13 @@ a{color:var(--accent);text-decoration:none}
 
   /* ---------- display ---------- */
   function dispStart(){
+    if (demo) {
+      $('dispDot').className = 'dot on'; $('dispState').textContent = '1280×720';
+      $('dispFps').textContent = 'fps: 4.2';
+      $('dispOverlay').innerHTML = '<div style="text-align:center;color:#cfe0f5"><div style="font-size:34px;margin-bottom:10px">🖥️</div>Demo preview — PC ki screen yahan aati hai</div>';
+      $('dispOverlay').classList.remove('hide');
+      return;
+    }
     if (state.dispOn) return;
     state.dispOn = true; state.dispSeq = 0; state.fps = {n:0,t:Date.now()};
     dispLoop();
@@ -609,6 +616,21 @@ a{color:var(--accent);text-decoration:none}
   /* ---------- commands ---------- */
   var cmdLoaded = false;
   function loadCommands(){
+    if (demo) {
+      var box0 = $('cmdList'); box0.innerHTML = ''; var last0 = '';
+      DEMO_COMMANDS.forEach(function(c){
+        if (c[0] !== last0) { last0 = c[0]; var h0 = document.createElement('div'); h0.className='cat'; h0.textContent=c[0]; box0.appendChild(h0); }
+        var b0 = document.createElement('button'); b0.className='cmd';
+        b0.innerHTML = '<span class="t"><b></b><span></span></span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>';
+        b0.querySelector('b').textContent = c[1];
+        var s0 = b0.querySelector('.t span');
+        if (c[3]) { s0.textContent = 'credential chahiye: ' + c[3]; s0.className = 'needs'; } else { s0.textContent = c[2]; }
+        b0.onclick = function(){ toast('Demo mode - command nahi chalti'); };
+        box0.appendChild(b0);
+      });
+      cmdLoaded = true;
+      return;
+    }
     if (cmdLoaded) return;
     fetch('/api/commands', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
       var box = $('cmdList'); box.innerHTML = ''; var last = '';
@@ -641,6 +663,12 @@ a{color:var(--accent);text-decoration:none}
   /* ---------- files ---------- */
   function loadFiles(){
     var body = $('filesBody');
+    if (demo) {
+      var h = '<div class="card" style="padding:0;overflow:hidden"><table class="table"><thead><tr><th>Naam</th><th>Size</th><th>Mode</th></tr></thead><tbody>';
+      DEMO_FILES.forEach(function(r){ h += '<tr><td><code>' + r[0] + '</code></td><td>' + r[1] + '</td><td class="muted">' + r[2] + '</td></tr>'; });
+      body.innerHTML = h + '</tbody></table></div>';
+      return;
+    }
     body.innerHTML = '<div class="skeleton" style="height:120px"></div>';
     api('/api/say', {method:'POST', body: JSON.stringify({text:'/ls -la /mnt/host 2>/dev/null | head -40'})}).then(function(o){
       if (!o.j || !o.j.job) { body.innerHTML = '<div class="empty">' + ((o.j && o.j.error) || 'nahi chala') + '</div>'; return; }
@@ -675,6 +703,7 @@ a{color:var(--accent);text-decoration:none}
 
   /* ---------- settings ---------- */
   function loadDevice(){
+    if (demo) { $('devToken').textContent = 'export PC_WEB_URL=https://zama-pc-web.onrender.com\nexport PC_DEVICE_TOKEN=••••••••••••••••••••••••'; return; }
     fetch('/api/device', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
       $('devToken').textContent = 'export PC_WEB_URL=' + location.origin + '\nexport PC_DEVICE_TOKEN=' + d.deviceToken;
     });
@@ -689,6 +718,21 @@ a{color:var(--accent);text-decoration:none}
   };
 
   /* ---------- demo mode (design preview, koi API call nahi) ---------- */
+  var DEMO_COMMANDS = [
+    ['SYSTEM','kitni jagah bachi hai','df -h',''],['SYSTEM','kaunsa process chalu hai','ps -eo pid,pcpu,comm',''],
+    ['SOFTWARE','cowsay install karo','apt-get install -y cowsay',''],['SOFTWARE','kya kya laga hua hai','dpkg -query',''],
+    ['CODING','python script chala do','python3 script.py',''],['CODING','project build karo','npm run build',''],
+    ['EDITING','video 720p me cut karo','ffmpeg ...','input file ka naam'],
+    ['SECURITY','mera network scan karo','nmap (sirf apna network)',''],['SECURITY','port khola hai kya','ss -tulpn',''],
+    ['KAAM MANAGE','library ka aaj ka count','stats API','LIBRARY_STATS_URL'],
+    ['KAAM MANAGE','game ka build deploy karo','deploy hook','DEPLOY_HOOK_STREET_EMPIRE'],
+    ['KAAM MANAGE','Ahkam ki video lagi?','YouTube RSS','YouTube fetch'],
+    ['DATA','kaunsi site down hai','live status','']
+  ];
+  var DEMO_FILES = [
+    ['zama-pc','4.0K','drwxr-xr-x'],['zama-pc-web','4.0K','drwxr-xr-x'],['Downloads','1.2G','drwxr-xr-x'],
+    ['street-empire.apk','28M','-rw-r--r--'],['library-backup.tar.gz','640M','-rw-r--r--'],['notes.md','3.1K','-rw-r--r--']
+  ];
   function demoMode(){
     $('auth').classList.add('hide');
     $('app').classList.remove('hide');

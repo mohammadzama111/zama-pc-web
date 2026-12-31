@@ -91,6 +91,7 @@ def main():
     interval = 1.0 / max(0.5, FPS)
     fails = 0
     last_hash = ""
+    last_post = 0.0
     sent = 0
     force = True
     while True:
@@ -100,9 +101,13 @@ def main():
             if jpg:
                 h = hashlib.sha1(jpg).hexdigest()
                 # screen na badli ho to frame dobara mat bhejo (bandwidth bachao, input ke waqt turant bhejo)
-                if force or h != last_hash:
+                # screen na badli ho to bhi har 20 sec me ek keepalive frame
+                # (server 12 sec baad frame ko stale maan leta hai -> Display tab khaali ho jata hai)
+                stale = (time.time() - last_post) > 20
+                if force or h != last_hash or stale:
                     post("/api/display/frame", {"jpeg": base64.b64encode(jpg).decode(), "w": W, "h": H})
                     last_hash = h
+                    last_post = time.time()
                     sent += 1
                     force = False
                 fails = 0

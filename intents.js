@@ -132,9 +132,6 @@ const THANKS_RE = /^(thanks?|thank you|shukriya|dhanyavad|bye|good\s*bye|alvida|
 
 // Roman Hindi sawaal -> kaunsi command chale
 const QMAP = [
-  { re: /\b(files?|file list)\b/i, cmd: 'ls -la' },
-  { re: /(फाइल|फ़ाइल)/i, cmd: 'ls -la' },
-  { re: /^\s*(status|haal|haal batao)\s*$/i, cmd: 'uptime; free -m' },
   { re: /\b(aaj ki tareekh|kya date|date kya|tareekh kya)\b/i, cmd: 'date' },
   { re: /\b(kitna baja|time kya|samay kya)\b/i, cmd: 'date "+%H:%M %d-%m-%Y"' },
   { re: /\b(home me kya|kaunsi files|meri files|folder me kya)\b/i, cmd: 'ls -la ~ | head -20' },
@@ -151,12 +148,13 @@ const QMAP = [
   { re: /\b(kaunsi service|services chal|service list)\b/i, cmd: 'systemctl list-units --type=service --state=running 2>/dev/null | head -15' },
   { re: /\b(docker chal|docker me kya)\b/i, cmd: 'docker ps 2>&1 | head -10' },
   { re: /\b(process|processes|kya chal raha|kaun chal raha)\b/i, cmd: 'ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -12' },
-  { re: /\b(disk|jagah|space|storage|hard disk)\b/i, cmd: 'df -h' },
+  { re: /\b(disk|jagah|space|storage|hard disk)\b/i, cmd: 'df -h /' },
   { re: /\b(memory|ram|mem)\b/i, cmd: 'free -h' },
   { re: /\b(port|ports|khula hai kya)\b/i, cmd: 'ss -tulpn' },
   { re: /\b(uptime|kitni der se chalu)\b/i, cmd: 'uptime' },
   { re: /\b(cpu)\b/i, cmd: 'top -bn1 | head -12' },
-  { re: /\b(install|installed|laga hua|software|package)\b/i, cmd: "dpkg-query -W -f='${Package}\\n' | wc -l" }
+  { re: /\b(install|installed|laga hua|software|package)\b/i, cmd: "dpkg-query -W -f='${Package}\\n' | wc -l" },
+  { re: /\b(files?|फाइल|folder|फोल्डर|dikhao|dikha do|list karo)\b/i, cmd: 'ls -la ~ | head -30' }
 ];
 
 function looksLikeShell(raw) {
@@ -170,25 +168,39 @@ function route(text) {
   if (!raw) return { kind: 'reply', text: 'Kuch likho.' };
   // "/" ka matlab: user jaan boojh kar command de raha hai.
   // 1) pehle Roman Hindi mapping, 2) phir command list, 3) warna saaf jawab.
-  if (/^(\/|\$)/.test(raw)) {
-    const body = raw.replace(/^(\/|\$)\s*/, '').trim();
+  // "/" ya "$" se shuru ho to sirf nishaan hatao - baaki aam Hinglish ki tarah samjho
+  const hadSlash = /^(\/|\$)/.test(raw);
+  const body = hadSlash ? raw.replace(/^(\/|\$)\s*/, '').trim() : raw;
+  if (hadSlash) {
     for (const q of QMAP) if (q.re.test(body)) return { kind: 'pc', cmd: q.cmd, asked: body };
-    const openB = body.match(/^(?:kholo|open|chalao|start)\s+(.{1,60})$/i);
-    if (openB) return { kind: 'pc', cmd: 'DISPLAY=:11 ' + openB[1].trim() + ' >/dev/null 2>&1 &', asked: body };
     if (looksLikeShell(body)) return { kind: 'pc', cmd: body, forced: true };
-    // "/" sirf command ke liye nahi - aam baat bhi ho sakti hai. Text model par jati hai.
-    return { kind: 'chat', text: body };
+    // aage aam raste par bhejo (kholo / sawaal / saaf jawab) - list kabhi nahi
   }
-  if (GREET_RE.test(raw)) return { kind: 'reply', text: 'Salam! Main Zama PC hun. Kya karna hai? PC ki haalat poochho ("disk kitni bachi hai", "kaunsa process chalu hai"), ya seedha command "/df -h" likho.' };
-  if (THANKS_RE.test(raw)) return { kind: 'reply', text: 'Theek hai. Kuch aur chahiye to batao.' };
+  if (GREET_RE.test(body)) return { kind: 'reply', text: 'Salam! Main Zama PC hun. Kya karna hai? PC ki haalat poochho ("disk kitni bachi hai", "kaunsa process chalu hai"), ya seedha command "/df -h" likho.' };
+  if (THANKS_RE.test(body)) return { kind: 'reply', text: 'Theek hai. Kuch aur chahiye to batao.' };
   // Roman Hindi sawaal pehle - warna "python ka version" jaisa sawaal shell command ban jata hai
-  for (const q of QMAP) if (q.re.test(raw)) return { kind: 'pc', cmd: q.cmd, asked: raw };
-  const mk = raw.match(/^(?:naya\s+)?(?:folder|directory)\s*(?:banao|bana do|create karo)\s+([A-Za-z0-9._-]{1,40})\s*$/i)
-    || raw.match(/^([A-Za-z0-9._-]{1,40})\s+(?:naam ka\s+)?folder\s*(?:banao|bana do)\s*$/i);
-  if (mk) return { kind: 'pc', cmd: 'mkdir -p ' + mk[1], asked: raw };
-  const openApp = raw.match(/^(?:kholo|open|chalao|start)\s+(.{1,60})$/i);
-  if (openApp) return { kind: 'pc', cmd: 'DISPLAY=:11 ' + openApp[1].trim() + ' >/dev/null 2>&1 &', asked: raw };
-  if (looksLikeShell(raw)) return { kind: 'pc', cmd: raw };
+  for (const q of QMAP) if (q.re.test(body)) return { kind: 'pc', cmd: q.cmd, asked: body };
+  if (looksLikeShell(body)) return { kind: 'pc', cmd: body };
+  // "chrome kholo" / "open firefox" / "band karo chrome"
+  const kh = body.match(/^(?:kholo|khol do|open|chalao|chala do|start)\s+(.+)$/i) || body.match(/^(.+?)\s+(?:kholo|khol do|open karo|chalao)$/i);
+  if (kh) {
+    const word = kh[1].trim();
+    if (/^[a-zA-Z0-9._-]+$/.test(word)) {   // sirf ek app ka naam - "ye script chalao" jaisa jumla nahi
+      const ALIAS = { chrome: 'google-chrome', browser: 'google-chrome', terminal: 'xfce4-terminal',
+                      files: 'xfce4-terminal', notepad: 'wine /workspace/wine-apps/notepadpp/notepad++.exe' };
+      const app = ALIAS[word.toLowerCase()] || word;
+      return { kind: 'pc', cmd: 'DISPLAY=:11 ' + app + ' >/dev/null 2>&1 &', asked: body };
+    }
+  }
+  const band = body.match(/^(?:band karo|band|kill)\s+(.+)$/i);
+  if (band) {
+    const word = band[1].trim();
+    if (/^[a-zA-Z0-9._-]+$/.test(word)) {
+      const ALIAS = { chrome: 'google-chrome', browser: 'google-chrome', terminal: 'xfce4-terminal' };
+      const app = ALIAS[word.toLowerCase()] || word;
+      return { kind: 'pc', cmd: 'pkill -f ' + app + ' 2>/dev/null; echo band', asked: body };
+    }
+  }
   let act = null;
   for (const r of RULES) if (r.re.test(raw)) { act = r.act; break; }
   if (act) {
@@ -200,8 +212,7 @@ function route(text) {
     }
     return { kind: 'intent', act, text: raw, work };
   }
-  // Yahan tak koi pattern nahi mila - list kabhi nahi, baat text model par jati hai.
-  return { kind: 'chat', text: raw };
+  return { kind: 'reply', text: 'Samajh nahi aaya, phir se bolo.' };
 }
 
 // raw output ko Roman Hindi ek-do line me - UI ise upar dikhata hai, raw neeche fold me

@@ -555,14 +555,17 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { id: job.id, job: publicJob(job) });
       }
       if (r && r.kind === 'chat') {
-        const job = addJob({ id: id8(), cmd: text, status: 'running', created: now(), output: '' });
-        askModel(r.text).then(txt => {
-          job.output = txt || 'Samajh nahi aaya, phir se bolo.';
-          job.code = 0; job.status = 'done'; job.finished = now();
-        }).catch(() => {
-          job.output = 'Samajh nahi aaya, phir se bolo.';
-          job.code = 0; job.status = 'done'; job.finished = now();
-        });
+        // Chat PC ke apne dimaag se hota hai (PC par model key hai). Site sirf relay hai.
+        const pollerAlive = lastSeen && (now() - lastSeen) < POLLER_ALIVE_MS;
+        const job = addJob({ id: id8(), cmd: r.text, status: 'queued', created: now(), output: '' });
+        job.kind = 'chat';
+        job.chatText = String(r.text || '').slice(0, 1500);
+        if (!pollerAlive) {
+          job.status = 'done'; job.code = 0; job.finished = now();
+          job.output = 'PC abhi so raha hai, thodi der me try karo.';
+          return send(res, 200, { id: job.id, job: publicJob(job) });
+        }
+        wakeWaiters();
         return send(res, 200, { id: job.id, job: publicJob(job) });
       }
       const cmd = r && r.kind === 'pc' ? r.cmd : text;
@@ -582,7 +585,7 @@ const server = http.createServer(async (req, res) => {
       if (!isDevice(req)) return send(res, 401, { error: 'device token galat' });
       lastSeen = now();
       const j = takeNext();
-      if (j) return send(res, 200, { job: { id: j.id, cmd: j.pcCmd || j.cmd } });
+      if (j) return send(res, 200, { job: { id: j.id, cmd: j.pcCmd || j.cmd, kind: j.kind || '', text: j.chatText || '' } });
       const wait = Math.min(Number(u.searchParams.get('wait') || 25), 30) * 1000;
       let done = false;
       const timer = setTimeout(() => {
@@ -595,7 +598,7 @@ const server = http.createServer(async (req, res) => {
         if (done) return;
         done = true; clearTimeout(timer);
         lastSeen = now();
-        send(res, 200, { job: { id: job.id, cmd: job.pcCmd || job.cmd } });
+        send(res, 200, { job: { id: job.id, cmd: job.pcCmd || job.cmd, kind: job.kind || '', text: job.chatText || '' } });
       };
       waiters.push(onJob);
       req.on('close', () => {

@@ -200,8 +200,9 @@ def sysinfo():
             for line in f:
                 k, v = line.split(":", 1)
                 m[k] = int(v.strip().split()[0])
-        out["ramTotal"] = m.get("MemTotal", 0)
-        out["ramUsed"] = m.get("MemTotal", 0) - m.get("MemAvailable", m.get("MemFree", 0))
+        # /proc/meminfo kB deta hai; site bytes maanti hai - isliye 1024 se multiply
+        out["ramTotal"] = m.get("MemTotal", 0) * 1024
+        out["ramUsed"] = (m.get("MemTotal", 0) - m.get("MemAvailable", m.get("MemFree", 0))) * 1024
     except Exception:
         out["ramTotal"] = out["ramUsed"] = 0
     try:
@@ -279,12 +280,31 @@ def main():
         cmd = job.get("cmd", "")
         jid = job.get("id", "")
         print(">>", cmd)
+        if job.get("kind") == "chat":
+            # site ka chat: PC ka apna model chain (bots/bot.py), key sirf PC par
+            import base64 as _b64
+            txt = job.get("text") or ""
+            try:
+                p2 = subprocess.run(
+                    [sys.executable, "/workspace/zama-pc-web/pc-chat.py", _b64.b64encode(txt.encode()).decode()],
+                    capture_output=True, text=True, timeout=120,
+                    env=dict(os.environ, DISPLAY=os.environ.get("DISPLAY", ":11")))
+                out = ((p2.stdout or "") + (p2.stderr or "")).strip()
+            except subprocess.TimeoutExpired:
+                out = "Jawab 2 minute me nahi aaya. Dobara bolo."
+            print("chat:", out[:200])
+            try:
+                req("/api/result", {"id": jid, "output": out[:4000] or "Jawab nahi mila.", "code": 0, "ms": 0})
+            except Exception as e:
+                print("chat result bhejne me dikkat:", e, file=sys.stderr)
+            continue
         forced = cmd.strip().startswith("/")
         if forced:
             cmd = cmd.strip()[1:].strip()
         if not forced and looks_natural(cmd):
             # insaan ka sawaal shell me nahi chalega - seedha jawab
-            msg = 'Samajh nahi aaya, phir se bolo.'
+            msg = ('Maine ye samjha: "' + cmd + '". Ye meri command list me nahi hai, is liye kuch nahi chalaya.\n'
+                   'Command chahiye to saaf command likho, jaise /ls -la ya /df -h.')
             print("rok diya (natural language):", cmd)
             try:
                 req("/api/result", {"id": jid, "output": msg, "code": 0, "ms": 0})

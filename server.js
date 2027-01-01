@@ -42,6 +42,7 @@ const loginTries = new Map();
 // --- display (screen stream) ---
 const disp = { on: false, w: 0, h: 0, seq: 0, jpeg: '', at: 0 };
 let frameWaiters = [];
+const sseClients = new Set();  // display stream (SSE) - phone ko frames push hote hain, poll nahi
 let inputQueue = [];
 let inputWaiters = [];
 const DISP_ALIVE_MS = 12000;
@@ -51,6 +52,10 @@ function pushFrame(f) {
   disp.jpeg = f.jpeg; disp.w = f.w; disp.h = f.h; disp.seq = f.seq; disp.at = now(); disp.on = true;
   const list = frameWaiters; frameWaiters = [];
   for (const w of list) { try { w(); } catch (e) {} }
+  if (sseClients.size) {
+    const msg = 'data: ' + JSON.stringify({ seq: disp.seq, w: disp.w, h: disp.h, jpeg: disp.jpeg }) + '\n\n';
+    for (const c of sseClients) { try { c.write(msg); } catch (e) { sseClients.delete(c); } }
+  }
 }
 function takeInput() {
   if (!inputQueue.length) return null;
@@ -196,12 +201,60 @@ function wakeWaiters() {
 const PUBLIC = path.join(__dirname, 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.apk': 'application/vnd.android.package-archive' };
 
+
+const SSE_SNIPPET = `<script>
+(function(){
+  if (!window.EventSource) return;
+  try { if (sessionStorage.getItem('sseFallback') === '1') return; } catch (e) {}
+  var origFetch = window.fetch, es = null, fails = 0, started = false;
+  function el(id){ return document.getElementById(id); }
+  function paint(d){
+    var im = el('dispImg'); if (!im || !d || !d.jpeg) return;
+    im.src = 'data:image/jpeg;base64,' + d.jpeg;
+    im.classList.remove('hide');
+    var ov = el('dispOverlay'); if (ov) ov.classList.add('hide');
+    var st = el('dispState'); if (st && d.w && d.h) st.textContent = d.w + '\u00d7' + d.h;
+    var dot = el('dispDot'); if (dot) dot.className = 'dot on';
+  }
+  window.fetch = function(u){
+    if (String(u).indexOf('/api/display/frame') === 0) return new Promise(function(){});
+    return origFetch.apply(this, arguments);
+  };
+  function restore(){
+    try { if (es) es.close(); } catch (e) {}
+    es = null; window.fetch = origFetch;
+    try { sessionStorage.setItem('sseFallback', '1'); } catch (e) {}
+    try { location.reload(); } catch (e) {}
+  }
+  function start(){
+    if (started) return; started = true;
+    try { es = new EventSource('/api/display/stream'); } catch (e) { restore(); return; }
+    var n = 0, t0 = Date.now();
+    es.onmessage = function(ev){
+      try {
+        var d = JSON.parse(ev.data); paint(d); n++;
+        var dt = (Date.now() - t0) / 1000;
+        if (dt >= 2) { var f = el('dispFps'); if (f) f.textContent = 'fps: ' + (n / dt).toFixed(1); n = 0; t0 = Date.now(); }
+      } catch (e) {}
+    };
+    es.onerror = function(){ fails++; if (fails >= 3) restore(); };
+  }
+  function maybe(){ if (el('dispImg') && !es) start(); }
+  setInterval(maybe, 800); maybe();
+})();
+</script>`;
+
 function serveStatic(req, res, urlPath) {
   const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
   const file = path.join(PUBLIC, rel);
   if (!file.startsWith(PUBLIC)) { send(res, 403, { error: 'no' }); return; }
   fs.readFile(file, (err, buf) => {
     if (err) { send(res, 404, { error: 'not found' }); return; }
+    if (rel === 'index.html' && buf.indexOf('dispImg') !== -1 && buf.indexOf('EventSource') === -1) {
+      // display stream (SSE) inject: poll ki jagah push - fps 3 se 10+ tak
+      const html = buf.toString('utf8').replace('</body>', SSE_SNIPPET + '</body>');
+      buf = Buffer.from(html);
+    }
     res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': buf.length, 'cache-control': 'no-cache' });
     res.end(buf);
   });
@@ -341,6 +394,23 @@ const server = http.createServer(async (req, res) => {
         on: !!(disp.on && (now() - disp.at) < DISP_ALIVE_MS),
         w: disp.w, h: disp.h, seq: disp.seq, at: disp.at
       });
+    }
+    if (p === '/api/display/stream' && req.method === 'GET') {
+      if (!isUser(req)) return send(res, 401, { error: 'login karo' });
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        'Connection': 'keep-alive',
+        'X-Accel-Buffering': 'no'
+      });
+      res.write(': hi\n\n');
+      sseClients.add(res);
+      if (disp.seq && (now() - disp.at) < DISP_ALIVE_MS) {
+        try { res.write('data: ' + JSON.stringify({ seq: disp.seq, w: disp.w, h: disp.h, jpeg: disp.jpeg }) + '\n\n'); } catch (e) {}
+      }
+      const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) {} }, 15000);
+      req.on('close', () => { clearInterval(ping); sseClients.delete(res); });
+      return;
     }
     if (p === '/api/display/frame' && req.method === 'GET') {
       if (!isUser(req)) return send(res, 401, { error: 'login karo' });

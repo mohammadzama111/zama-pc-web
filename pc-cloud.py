@@ -284,8 +284,7 @@ def main():
             cmd = cmd.strip()[1:].strip()
         if not forced and looks_natural(cmd):
             # insaan ka sawaal shell me nahi chalega - seedha jawab
-            msg = ('Maine ye samjha: "' + cmd + '". Ye meri command list me nahi hai, is liye kuch nahi chalaya.\n'
-                   'Command chahiye to saaf command likho, jaise /ls -la ya /df -h.')
+            msg = 'Samajh nahi aaya, phir se bolo.'
             print("rok diya (natural language):", cmd)
             try:
                 req("/api/result", {"id": jid, "output": msg, "code": 0, "ms": 0})

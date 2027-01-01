@@ -9,6 +9,64 @@ const intents = require('./intents');
 const commands = require('./commands');
 const builder = require('./builder');
 
+/* ---- text model -----------------------------------------------------------
+   Jo baat kisi pattern me nahi aati (aur jo "/" se shuru ho par command na ho) wo
+   yahan aati hai. Model na mile to sirf ek line jati hai - command list kabhi nahi.
+   Key env se: GEMINI_API_KEY ya OPENROUTER_API_KEY. Dono na hon to bina key wala
+   endpoint try hota hai. */
+const PC_SYS = 'Tum "Zama PC" ho - Mohd ke apne Ubuntu PC ka assistant, jo website se chat karta hai. '
+  + 'PC headless hai (display :11), usme shell commands chalti hain, internet hai, apt/git/python sab hai. '
+  + 'Jawab chhota rakho: 1-2 line, Roman Hindi/Urdu me, seedha. '
+  + 'Jo kaam is PC par abhi nahi ho sakta (jaise poora naya game ya app banana) us par saaf bolo: '
+  + '"Ye main abhi nahi kar sakta, kyunki ..." - aur koi command list mat do. '
+  + 'Command list, "meri list me nahi hai" jaisi baat kabhi mat likho.';
+
+async function askModel(text) {
+  const t = String(text || '').slice(0, 800);
+  const withT = (p, ms) => {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), ms || 14000);
+    return p(ac.signal).finally(() => clearTimeout(timer));
+  };
+  try {
+    if (process.env.GEMINI_API_KEY) {
+      const out = await withT(async (signal) => {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + process.env.GEMINI_API_KEY,
+          { method: 'POST', headers: { 'content-type': 'application/json' }, signal,
+            body: JSON.stringify({ systemInstruction: { parts: [{ text: PC_SYS }] }, contents: [{ role: 'user', parts: [{ text: t }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 220 } }) });
+        if (!r.ok) throw new Error('gemini ' + r.status);
+        const j = await r.json();
+        const p = (((j.candidates || [])[0] || {}).content || {}).parts;
+        return (p && p[0] && p[0].text) ? p[0].text.trim() : '';
+      });
+      if (out) return out;
+    }
+  } catch (e) {}
+  try {
+    if (process.env.OPENROUTER_API_KEY) {
+      const out = await withT(async (signal) => {
+        const r = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', signal,
+          headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.OPENROUTER_API_KEY },
+          body: JSON.stringify({ model: 'google/gemini-2.0-flash-exp:free', max_tokens: 220,
+            messages: [{ role: 'system', content: PC_SYS }, { role: 'user', content: t }] }) });
+        if (!r.ok) throw new Error('or ' + r.status);
+        const j = await r.json();
+        return ((((j.choices || [])[0] || {}).message) || {}).content || '';
+      });
+      if (out) return String(out).trim();
+    }
+  } catch (e) {}
+  try {
+    const out = await withT(async (signal) => {
+      const r = await fetch('https://text.pollinations.ai/' + encodeURIComponent(PC_SYS + '\n\nUser: ' + t), { signal });
+      if (!r.ok) throw new Error('pollinations ' + r.status);
+      return (await r.text()).trim();
+    }, 8000);
+    if (out && out.length < 600) return out;
+  } catch (e) {}
+  return '';
+}
+
 const PORT = process.env.PORT || 8080;
 function readDbUrl() {
   const env = (process.env.DATABASE_URL || '').trim();
@@ -491,6 +549,17 @@ const server = http.createServer(async (req, res) => {
       if (r && r.kind === 'reply') {
         const job = addJob({ id: id8(), cmd: text, status: 'running', created: now(), output: '' });
         job.output = r.text; job.code = 0; job.status = 'done'; job.finished = now();
+        return send(res, 200, { id: job.id, job: publicJob(job) });
+      }
+      if (r && r.kind === 'chat') {
+        const job = addJob({ id: id8(), cmd: text, status: 'running', created: now(), output: '' });
+        askModel(r.text).then(txt => {
+          job.output = txt || 'Samajh nahi aaya, phir se bolo.';
+          job.code = 0; job.status = 'done'; job.finished = now();
+        }).catch(() => {
+          job.output = 'Samajh nahi aaya, phir se bolo.';
+          job.code = 0; job.status = 'done'; job.finished = now();
+        });
         return send(res, 200, { id: job.id, job: publicJob(job) });
       }
       const cmd = r && r.kind === 'pc' ? r.cmd : text;

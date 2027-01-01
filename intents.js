@@ -132,6 +132,9 @@ const THANKS_RE = /^(thanks?|thank you|shukriya|dhanyavad|bye|good\s*bye|alvida|
 
 // Roman Hindi sawaal -> kaunsi command chale
 const QMAP = [
+  { re: /\b(files?|file list)\b/i, cmd: 'ls -la' },
+  { re: /(फाइल|फ़ाइल)/i, cmd: 'ls -la' },
+  { re: /^\s*(status|haal|haal batao)\s*$/i, cmd: 'uptime; free -m' },
   { re: /\b(aaj ki tareekh|kya date|date kya|tareekh kya)\b/i, cmd: 'date' },
   { re: /\b(kitna baja|time kya|samay kya)\b/i, cmd: 'date "+%H:%M %d-%m-%Y"' },
   { re: /\b(home me kya|kaunsi files|meri files|folder me kya)\b/i, cmd: 'ls -la ~ | head -20' },
@@ -148,7 +151,7 @@ const QMAP = [
   { re: /\b(kaunsi service|services chal|service list)\b/i, cmd: 'systemctl list-units --type=service --state=running 2>/dev/null | head -15' },
   { re: /\b(docker chal|docker me kya)\b/i, cmd: 'docker ps 2>&1 | head -10' },
   { re: /\b(process|processes|kya chal raha|kaun chal raha)\b/i, cmd: 'ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -12' },
-  { re: /\b(disk|jagah|space|storage|hard disk)\b/i, cmd: 'df -h /' },
+  { re: /\b(disk|jagah|space|storage|hard disk)\b/i, cmd: 'df -h' },
   { re: /\b(memory|ram|mem)\b/i, cmd: 'free -h' },
   { re: /\b(port|ports|khula hai kya)\b/i, cmd: 'ss -tulpn' },
   { re: /\b(uptime|kitni der se chalu)\b/i, cmd: 'uptime' },
@@ -170,13 +173,18 @@ function route(text) {
   if (/^(\/|\$)/.test(raw)) {
     const body = raw.replace(/^(\/|\$)\s*/, '').trim();
     for (const q of QMAP) if (q.re.test(body)) return { kind: 'pc', cmd: q.cmd, asked: body };
+    const openB = body.match(/^(?:kholo|open|chalao|start)\s+(.{1,60})$/i);
+    if (openB) return { kind: 'pc', cmd: 'DISPLAY=:11 ' + openB[1].trim() + ' >/dev/null 2>&1 &', asked: body };
     if (looksLikeShell(body)) return { kind: 'pc', cmd: body, forced: true };
-    return { kind: 'reply', text: 'Maine ye samjha: "' + body + '".\nIske liye mere paas command nahi hai - pehla lafz meri list me nahi hai.\nList se koi command chuno: ls, df -h, ps, free -h, cat, python3, git, ffmpeg, apt... ya batao kaunsa command chalana hai.' };
+    // "/" sirf command ke liye nahi - aam baat bhi ho sakti hai. Text model par jati hai.
+    return { kind: 'chat', text: body };
   }
   if (GREET_RE.test(raw)) return { kind: 'reply', text: 'Salam! Main Zama PC hun. Kya karna hai? PC ki haalat poochho ("disk kitni bachi hai", "kaunsa process chalu hai"), ya seedha command "/df -h" likho.' };
   if (THANKS_RE.test(raw)) return { kind: 'reply', text: 'Theek hai. Kuch aur chahiye to batao.' };
   // Roman Hindi sawaal pehle - warna "python ka version" jaisa sawaal shell command ban jata hai
   for (const q of QMAP) if (q.re.test(raw)) return { kind: 'pc', cmd: q.cmd, asked: raw };
+  const openApp = raw.match(/^(?:kholo|open|chalao|start)\s+(.{1,60})$/i);
+  if (openApp) return { kind: 'pc', cmd: 'DISPLAY=:11 ' + openApp[1].trim() + ' >/dev/null 2>&1 &', asked: raw };
   if (looksLikeShell(raw)) return { kind: 'pc', cmd: raw };
   let act = null;
   for (const r of RULES) if (r.re.test(raw)) { act = r.act; break; }
@@ -189,7 +197,8 @@ function route(text) {
     }
     return { kind: 'intent', act, text: raw, work };
   }
-  return { kind: 'reply', text: 'Ye maine sawaal samjha, command nahi. PC par command chalane ke liye "/" se shuru karo (jaise /df -h). Kisi kaam ka haal poochhna ho to "zama os ka status" jaisa likho.' };
+  // Yahan tak koi pattern nahi mila - list kabhi nahi, baat text model par jati hai.
+  return { kind: 'chat', text: raw };
 }
 
 // raw output ko Roman Hindi ek-do line me - UI ise upar dikhata hai, raw neeche fold me

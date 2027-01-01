@@ -258,6 +258,7 @@ def health_pass():
                 call_gemini(gw["model"], [{"role": "user", "content": "hi"}], max_tokens=8, timeout=4)
             else:
                 call_gateway(gw, [{"role": "user", "content": "hi"}], max_tokens=8, timeout=4)
+            GATEWAY_DOWN_UNTIL.pop(gw["name"], None)   # ok hai to cooldown hata do (warna purana cooldown chipka rehta hai)
             print("health %s: ok" % gw["name"], file=sys.stderr, flush=True)
         except Exception as e:
             GATEWAY_DOWN_UNTIL[gw["name"]] = time.time() + GATEWAY_COOLDOWN

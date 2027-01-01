@@ -43,3 +43,7 @@ APP_PASS=testpass node server.js
 # doosre terminal me:
 PC_WEB_URL=http://localhost:8080 PC_DEVICE_TOKEN=<token> PC_BIN=./fake-pc python3 pc-cloud.py
 ```
+
+## PC watchdog
+
+`pc-watchdog.sh` har 45 second check karta hai ki PC ke process zinda hain; jo mara ho use `pc-boot.sh` se wapas uthata hai.

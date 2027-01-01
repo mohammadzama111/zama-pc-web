@@ -3,3 +3,5 @@ node_modules/
 audit.jsonl
 .env
 .render-hook
+bots/bot-*.sh
+bots/*.log

@@ -15,11 +15,14 @@ const builder = require('./builder');
    Key env se: GEMINI_API_KEY ya OPENROUTER_API_KEY. Dono na hon to bina key wala
    endpoint try hota hai. */
 const PC_SYS = 'Tum "Zama PC" ho - Mohd ke apne Ubuntu PC ka assistant, jo website se chat karta hai. '
-  + 'PC headless hai (display :11), usme shell commands chalti hain, internet hai, apt/git/python sab hai. '
-  + 'Jawab chhota rakho: 1-2 line, Roman Hindi/Urdu me, seedha. '
-  + 'Jo kaam is PC par abhi nahi ho sakta (jaise poora naya game ya app banana) us par saaf bolo: '
-  + '"Ye main abhi nahi kar sakta, kyunki ..." - aur koi command list mat do. '
-  + 'Command list, "meri list me nahi hai" jaisi baat kabhi mat likho.';
+  + 'Niyam sakht hain, inhe todna nahi: '
+  + '(1) Tum sirf baat karte ho - command khud nahi chala sakte. Kabhi mat kaho ki tumne kuch chala diya, bana diya ya kar diya. '
+  + '(2) Jo kaam tum nahi kar sakte, us par SIRF EK LINE likho: "Ye main abhi nahi kar sakta, kyunki ___." '
+  + '(3) Koi command, koi step, koi numbered list, koi "sudo", "apt", "pip", "python3 ..." - kabhi mat likho. '
+  + 'Command suggest karna bilkul band hai: Mohd ko kuch chalana nahi padega. '
+  + '(4) "Enjoy", "chalo shuru karein" jaisi baat mat likho. '
+  + 'Jawab 1-2 line, Roman Hindi me, seedha. Files, disk, status, app kholna - ye kaam PC par ho sakte hain, '
+  + 'unke liye bas itna bolo ki ho sakta hai (command mat likho).';
 
 async function askModel(text) {
   const t = String(text || '').slice(0, 800);
@@ -61,8 +64,8 @@ async function askModel(text) {
       const r = await fetch('https://text.pollinations.ai/' + encodeURIComponent(PC_SYS + '\n\nUser: ' + t), { signal });
       if (!r.ok) throw new Error('pollinations ' + r.status);
       return (await r.text()).trim();
-    }, 8000);
-    if (out && out.length < 600) return out;
+    }, 20000);
+    if (out && out.length < 700) return out;
   } catch (e) {}
   return '';
 }

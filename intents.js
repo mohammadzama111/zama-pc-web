@@ -183,6 +183,9 @@ function route(text) {
   if (THANKS_RE.test(raw)) return { kind: 'reply', text: 'Theek hai. Kuch aur chahiye to batao.' };
   // Roman Hindi sawaal pehle - warna "python ka version" jaisa sawaal shell command ban jata hai
   for (const q of QMAP) if (q.re.test(raw)) return { kind: 'pc', cmd: q.cmd, asked: raw };
+  const mk = raw.match(/^(?:naya\s+)?(?:folder|directory)\s*(?:banao|bana do|create karo)\s+([A-Za-z0-9._-]{1,40})\s*$/i)
+    || raw.match(/^([A-Za-z0-9._-]{1,40})\s+(?:naam ka\s+)?folder\s*(?:banao|bana do)\s*$/i);
+  if (mk) return { kind: 'pc', cmd: 'mkdir -p ' + mk[1], asked: raw };
   const openApp = raw.match(/^(?:kholo|open|chalao|start)\s+(.{1,60})$/i);
   if (openApp) return { kind: 'pc', cmd: 'DISPLAY=:11 ' + openApp[1].trim() + ' >/dev/null 2>&1 &', asked: raw };
   if (looksLikeShell(raw)) return { kind: 'pc', cmd: raw };

@@ -212,7 +212,8 @@ function route(text) {
     }
     return { kind: 'intent', act, text: raw, work };
   }
-  return { kind: 'reply', text: 'Samajh nahi aaya, phir se bolo.' };
+  // aakhri rasta: model se jawab (server ka askModel). Model na chale to wahi ek line.
+  return { kind: 'chat', text: body };
 }
 
 // raw output ko Roman Hindi ek-do line me - UI ise upar dikhata hai, raw neeche fold me

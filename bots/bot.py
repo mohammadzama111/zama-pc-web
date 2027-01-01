@@ -237,7 +237,22 @@ def build_gateways(probe=True):
     _gw("pollinations", "https://text.pollinations.ai/openai", "openai", "")
     gw_load()
     # shuru me ek chhota health check - jo gateway mara ho use 5 min ke liye chhod do
-    for gw in (list(GATEWAYS) if probe else []):
+    if probe:
+        health_pass()
+        # sandbox/cloud ke boot par network 1-2 second late aata hai - tab SAARE gateway
+        # "down" mark ho jate hain aur bot 5 min tak "jawab nahi mila" bolta hai.
+        # Is liye: sab down nikle to 15s baad ek aur pass.
+        if all(g["name"] in GATEWAY_DOWN_UNTIL for g in GATEWAYS):
+            print("health: sab down - 15s baad dobara try", file=sys.stderr, flush=True)
+            time.sleep(15)
+            for g in GATEWAYS:
+                GATEWAY_DOWN_UNTIL.pop(g["name"], None)
+            health_pass()
+    return
+
+
+def health_pass():
+    for gw in list(GATEWAYS):
         try:
             if gw["url"] == "gemini":
                 call_gemini(gw["model"], [{"role": "user", "content": "hi"}], max_tokens=8, timeout=4)

@@ -474,8 +474,10 @@ def health_probe_loop():
 def main():
     build_gateways()
     threading.Thread(target=health_probe_loop, daemon=True).start()
-    if not TOKEN or not KEY:
-        sys.exit("BOT_TOKEN / BLUESMINDS_KEY missing")
+    if not TOKEN:
+        sys.exit("BOT_TOKEN missing")
+    if not KEY:
+        print("BLUESMINDS_KEY nahi hai - chain seedha gemini se shuru hogi", file=sys.stderr, flush=True)
     print("%s chalu. owner=%s model=%s" % (NAME, OWNER or "(koi bhi)", MODEL), flush=True)
     offset = 0
     pending = {}

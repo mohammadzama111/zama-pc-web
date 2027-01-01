@@ -1,0 +1,15 @@
+# Render free service 15 min idle par so jata hai - is liye bahar se ping.
+# Har 10 min /health par ek chhoti request. Koi secret nahi chahiye (health public hai, sirf status deta hai).
+name: bot-keepalive
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: ping
+        run: |
+          curl -fsS --max-time 25 https://zama-jarvis-bot.onrender.com/ping || echo "ping fail"
+          curl -fsS --max-time 25 https://zama-jarvis-bot.onrender.com/health | head -c 400 || true

@@ -289,7 +289,7 @@ def main():
                     [sys.executable, "/workspace/zama-pc-web/pc-chat.py", _b64.b64encode(txt.encode()).decode()],
                     capture_output=True, text=True, timeout=120,
                     env=dict(os.environ, DISPLAY=os.environ.get("DISPLAY", ":11")))
-                out = ((p2.stdout or "") + (p2.stderr or "")).strip()
+                out = (p2.stdout or "").strip() or "Jawab nahi mila."
             except subprocess.TimeoutExpired:
                 out = "Jawab 2 minute me nahi aaya. Dobara bolo."
             print("chat:", out[:200])

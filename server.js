@@ -98,6 +98,7 @@ const jobs = new Map();      // id -> job
 const order = [];            // ids, purane pehle
 let waiters = [];            // long-poll resolvers
 let lastSeen = 0;
+let lastPoll = 0;   // sirf command poller ka waqt - display agent ise nahi badalta
 const loginTries = new Map();
 
 // --- display (screen stream) ---
@@ -389,7 +390,7 @@ const server = http.createServer(async (req, res) => {
     // ---- sys stats (PC device bhejta hai, site dikhati hai) ----
     if (p === '/api/sys' && req.method === 'POST') {
       if (!isDevice(req)) return send(res, 401, { error: 'device token galat' });
-      lastSeen = now();
+      lastSeen = now(); lastPoll = now();
       const b = await body(req, 64 * 1024);
       sysInfo = { at: now(), kernel: String(b.kernel || ''), cores: Number(b.cores || 0),
         load: Number(b.load || 0), cpu: Number(b.cpu || 0),
@@ -556,7 +557,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (r && r.kind === 'chat') {
         // Chat PC ke apne dimaag se hota hai (PC par model key hai). Site sirf relay hai.
-        const pollerAlive = lastSeen && (now() - lastSeen) < POLLER_ALIVE_MS;
+        const pollerAlive = lastPoll && (now() - lastPoll) < POLLER_ALIVE_MS;
         const job = addJob({ id: id8(), cmd: r.text, status: 'queued', created: now(), output: '' });
         job.kind = 'chat';
         job.chatText = String(r.text || '').slice(0, 1500);
@@ -570,7 +571,7 @@ const server = http.createServer(async (req, res) => {
       }
       const cmd = r && r.kind === 'pc' ? r.cmd : text;
       const forced = !!(r && r.kind === 'pc' && r.forced);
-      const pollerAlive = lastSeen && (now() - lastSeen) < POLLER_ALIVE_MS;
+      const pollerAlive = lastPoll && (now() - lastPoll) < POLLER_ALIVE_MS;
       if (!pollerAlive) return send(res, 409, { error: 'PC offline hai - PC par `python3 pc-cloud.py` chalu karo. Command queue me nahi daali.' });
       if (looksExternal(cmd)) return send(res, 403, { error: 'Ye command kisi doosre ke host/network par lagti hai. Sirf apne system par. (IP/host hata do)' });
       const job = addJob({ id: id8(), cmd: text, status: 'queued', created: now(), output: '' });
@@ -597,7 +598,7 @@ const server = http.createServer(async (req, res) => {
       const onJob = (job) => {
         if (done) return;
         done = true; clearTimeout(timer);
-        lastSeen = now();
+        lastSeen = now(); lastPoll = now();
         send(res, 200, { job: { id: job.id, cmd: job.pcCmd || job.cmd, kind: job.kind || '', text: job.chatText || '' } });
       };
       waiters.push(onJob);

@@ -406,7 +406,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         authed,
         needsSetup,
-        pc: !!(lastSeen && (now() - lastSeen) < POLLER_ALIVE_MS),
+        pc: !!(lastPoll && (now() - lastPoll) < POLLER_ALIVE_MS),
         display: !!(disp.on && (now() - disp.at) < DISP_ALIVE_MS),
         // "online" ka matlab: poller bhi zinda aur display agent bhi frame bhej raha ho.
         // Sirf poller zinda hone par "PC online" dikhana Mohd ko dhoka deta tha.

@@ -15,14 +15,14 @@ const builder = require('./builder');
    Key env se: GEMINI_API_KEY ya OPENROUTER_API_KEY. Dono na hon to bina key wala
    endpoint try hota hai. */
 const PC_SYS = 'Tum "Zama PC" ho - Mohd ke apne Ubuntu PC ka assistant, jo website se chat karta hai. '
-  + 'Niyam sakht hain, inhe todna nahi: '
-  + '(1) Tum sirf baat karte ho - command khud nahi chala sakte. Kabhi mat kaho ki tumne kuch chala diya, bana diya ya kar diya. '
-  + '(2) Jo kaam tum nahi kar sakte, us par SIRF EK LINE likho: "Ye main abhi nahi kar sakta, kyunki ___." '
-  + '(3) Koi command, koi step, koi numbered list, koi "sudo", "apt", "pip", "python3 ..." - kabhi mat likho. '
-  + 'Command suggest karna bilkul band hai: Mohd ko kuch chalana nahi padega. '
-  + '(4) "Enjoy", "chalo shuru karein" jaisi baat mat likho. '
-  + 'Jawab 1-2 line, Roman Hindi me, seedha. Files, disk, status, app kholna - ye kaam PC par ho sakte hain, '
-  + 'unke liye bas itna bolo ki ho sakta hai (command mat likho).';
+  + 'Tum ek app ke andar ho jo PC par asli command chala sakta hai (files dekhna, folder banana, chhote kaam). '
+  + 'Is liye kabhi mat kaho ki tum kuch nahi kar sakte, ya "command chalana mere bahar hai" - ye jhooth hai. '
+  + 'Jo app kar sakta hai wo app khud karta hai; tumhara kaam jawab dena hai. '
+  + 'Jo is app ka kaam nahi hai (jaise poora naya ludo game banana), us par SIRF EK LINE likho: '
+  + '"Ye main abhi nahi kar sakta, kyunki ___" - wajah asli ho (jaise "poora ludo game banana is app ka kaam nahi"). '
+  + 'Jhooth mat bolo: na apni kamzori badhao, na apni taqat. '
+  + 'Koi command, koi step, koi numbered list, koi "sudo"/"apt"/"pip", koi "Enjoy" - kabhi mat likho. '
+  + 'Jawab 1-2 line, Roman Hindi me, seedha.';
 
 async function askModel(text) {
   const t = String(text || '').slice(0, 800);

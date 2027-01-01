@@ -6,7 +6,8 @@ Sandbox har 1-2 minute me pause hota hai, is liye bot wahan nahi chal sakta. Ren
 - Type: Web Service (Python), repo `mohammadzama111/zama-pc-web`, branch `dev` (merge ke baad `main`).
 - Build command: `echo no-deps`  (bot sirf Python standard library use karta hai)
 - Start command: `python3 bots/render_app.py`
-- Health check path: `/health`
+- Health check path: `/health` (plain text - uptime, kaun model up hai, heartbeat ki aakhri line)
+- Python: `runtime.txt` me 3.11.9 pin kiya hai (Render default badal jata hai)
 
 ## Env (Render > Environment)
 - `BOT_TOKEN` - @BotFather se (jo `bots/bot-jarvis.sh` me hai)

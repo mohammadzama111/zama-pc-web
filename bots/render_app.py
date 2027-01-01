@@ -48,6 +48,22 @@ class H(BaseHTTPRequestHandler):
             up = sorted(g["name"] for g in bot.GATEWAYS
                         if bot.GATEWAY_DOWN_UNTIL.get(g["name"], 0) <= time.time())
             down = sorted(n for n, t in bot.GATEWAY_DOWN_UNTIL.items() if t > time.time())
+            mins = int((time.time() - STATE["started"]) // 60)
+            # plain text - seedha phone par padha ja sake, JSON ke andar chhupa na ho
+            lines = [
+                "Zama Jarvis bot - zinda hai",
+                "uptime: %d min" % mins,
+                "bot: %s (owner %s)" % (bot.NAME, bot.OWNER),
+                "models up: %s" % (", ".join(up) or "-"),
+                "models down: %s" % (", ".join(down) or "-"),
+                "heartbeat: %s" % (_beat_line() or "(abhi nahi likhi)"),
+                "checked: %s" % time.strftime("%Y-%m-%d %H:%M:%S"),
+            ]
+            return self._send(200, "\n".join(lines) + "\n")
+        if p == "/health.json":
+            up = sorted(g["name"] for g in bot.GATEWAYS
+                        if bot.GATEWAY_DOWN_UNTIL.get(g["name"], 0) <= time.time())
+            down = sorted(n for n, t in bot.GATEWAY_DOWN_UNTIL.items() if t > time.time())
             d = {"ok": True, "bot": bot.NAME, "owner": bot.OWNER,
                  "up_seconds": int(time.time() - STATE["started"]),
                  "models_up": up, "models_down": down,

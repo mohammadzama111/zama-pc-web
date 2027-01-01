@@ -424,12 +424,36 @@ def clean_out(out):
     return "\n".join(keep[:25])[:2500]
 
 
+HEARTBEAT = os.environ.get("BOT_HEARTBEAT", "/tmp/zterm/bot-heartbeat.txt")
+
+
+def heartbeat(extra=""):
+    """Zinda hone ka saboot: file me waqt + haalat. PC par ye file dekh kar pata chalta hai
+    ki bot sach me chal raha hai (process list par bharosa karne ki zarurat nahi)."""
+    try:
+        os.makedirs(os.path.dirname(HEARTBEAT), exist_ok=True)
+        up = sorted(n for n, t in GATEWAY_DOWN_UNTIL.items() if t > time.time())
+        with open(HEARTBEAT, "w") as f:
+            f.write("%s pid=%d bot=%s up=%s down=%s %s\n" % (
+                time.strftime("%Y-%m-%d %H:%M:%S"), os.getpid(), NAME,
+                ",".join(g["name"] for g in GATEWAYS if g["name"] not in up) or "-",
+                ",".join(up) or "-", extra))
+    except Exception:
+        pass
+
+
 def health_probe_loop():
     """Har 10 minute: jo gateway cooldown me pada hai use dobara test karo.
     429/402/timeout hamesha ke liye nahi hote - theek ho jaye to apne aap chain me wapas."""
+    heartbeat("start")
     while True:
         time.sleep(600)
         try:
+            try:
+                me = tg("getMe")
+                heartbeat("getMe=%s" % ("ok" if me.get("ok") else "fail"))
+            except Exception as e:
+                heartbeat("getMe=fail:%s" % str(e)[:40])
             for gw in list(GATEWAYS):
                 if GATEWAY_DOWN_UNTIL.get(gw["name"], 0) <= time.time():
                     continue

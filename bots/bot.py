@@ -449,11 +449,23 @@ def heartbeat(extra=""):
     try:
         os.makedirs(os.path.dirname(HEARTBEAT), exist_ok=True)
         up = sorted(n for n, t in GATEWAY_DOWN_UNTIL.items() if t > time.time())
+        line = "%s pid=%d bot=%s up=%s down=%s %s" % (
+            time.strftime("%Y-%m-%d %H:%M:%S"), os.getpid(), NAME,
+            ",".join(g["name"] for g in GATEWAYS if g["name"] not in up) or "-",
+            ",".join(up) or "-", extra)
         with open(HEARTBEAT, "w") as f:
-            f.write("%s pid=%d bot=%s up=%s down=%s %s\n" % (
-                time.strftime("%Y-%m-%d %H:%M:%S"), os.getpid(), NAME,
-                ",".join(g["name"] for g in GATEWAYS if g["name"] not in up) or "-",
-                ",".join(up) or "-", extra))
+            f.write(line + "\n")
+        # history: kis model ka up-down pattern kya hai (aakhri 200 line)
+        hist = HEARTBEAT + ".log"
+        try:
+            with open(hist, "a") as f:
+                f.write(line + "\n")
+            with open(hist) as f:
+                lines = f.readlines()[-200:]
+            with open(hist, "w") as f:
+                f.writelines(lines)
+        except Exception:
+            pass
     except Exception:
         pass
 

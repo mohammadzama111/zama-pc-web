@@ -582,6 +582,33 @@ const server = http.createServer(async (req, res) => {
     }
 
     // --- PC poller (device token) ---
+    // --- doosri sites ke liye chat (Jarvis website) - key se bandha hua ---
+    if (p === '/api/chat' && req.method === 'POST') {
+      const key = String(req.headers['x-chat-key'] || '');
+      if (!process.env.CHAT_KEY || key !== process.env.CHAT_KEY) {
+        return send(res, 401, { error: 'chat key galat' });
+      }
+      const b = await body(req);
+      const text = String(b.text || '').trim().slice(0, 1500);
+      if (!text) return send(res, 400, { error: 'khaali message' });
+      const alive = lastPoll && (now() - lastPoll) < POLLER_ALIVE_MS;
+      if (!alive) {
+        return send(res, 200, { ok: false, error: 'pc_sleeping', reply: 'PC abhi so raha hai, thodi der me try karo.' });
+      }
+      const job = addJob({ id: id8(), cmd: text, status: 'queued', created: now(), output: '' });
+      job.kind = 'chat';
+      job.chatText = text;
+      wakeWaiters();
+      const deadline = Date.now() + 22000;
+      while (Date.now() < deadline) {
+        if (job.status === 'done') {
+          return send(res, 200, { ok: true, reply: String(job.output || '').slice(0, 4000) || 'Jawab nahi mila.' });
+        }
+        await new Promise(r => setTimeout(r, 300));
+      }
+      return send(res, 200, { ok: false, error: 'timeout', reply: 'Jawab thodi der me nahi aaya. Dobara bolo.' });
+    }
+
     if (p === '/api/poll' && req.method === 'GET') {
       if (!isDevice(req)) return send(res, 401, { error: 'device token galat' });
       lastSeen = now();

@@ -14,7 +14,7 @@ Env:
   BOT_NAME         log ke liye naam
   BLUESMINDS_KEY   API key (file se)
 """
-import json
+import json, threading
 import os
 import re
 import subprocess
@@ -424,8 +424,32 @@ def clean_out(out):
     return "\n".join(keep[:25])[:2500]
 
 
+def health_probe_loop():
+    """Har 10 minute: jo gateway cooldown me pada hai use dobara test karo.
+    429/402/timeout hamesha ke liye nahi hote - theek ho jaye to apne aap chain me wapas."""
+    while True:
+        time.sleep(600)
+        try:
+            for gw in list(GATEWAYS):
+                if GATEWAY_DOWN_UNTIL.get(gw["name"], 0) <= time.time():
+                    continue
+                try:
+                    if gw["url"] == "gemini":
+                        call_gemini(gw["model"], [{"role": "user", "content": "hi"}], max_tokens=8, timeout=6)
+                    else:
+                        call_gateway(gw, [{"role": "user", "content": "hi"}], max_tokens=8, timeout=6)
+                    GATEWAY_DOWN_UNTIL.pop(gw["name"], None)
+                    print("probe %s: wapas ok" % gw["name"], file=sys.stderr, flush=True)
+                except Exception as e:
+                    print("probe %s: abhi bhi down (%s)" % (gw["name"], str(e)[:40]), file=sys.stderr, flush=True)
+            gw_save()
+        except Exception as e:
+            print("probe loop error: %s" % e, file=sys.stderr, flush=True)
+
+
 def main():
     build_gateways()
+    threading.Thread(target=health_probe_loop, daemon=True).start()
     if not TOKEN or not KEY:
         sys.exit("BOT_TOKEN / BLUESMINDS_KEY missing")
     print("%s chalu. owner=%s model=%s" % (NAME, OWNER or "(koi bhi)", MODEL), flush=True)
